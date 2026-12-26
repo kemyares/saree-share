@@ -29,12 +29,16 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInstalledApps" -> {
-                        try {
-                            val apps = getInstalledUserApps()
-                            result.success(apps)
-                        } catch (e: Exception) {
-                            result.error("APK_ERROR", e.localizedMessage, null)
-                        }
+                        Thread {
+                            try {
+                                val apps = getInstalledUserApps()
+                                runOnUiThread { result.success(apps) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error("APK_ERROR", e.localizedMessage, null)
+                                }
+                            }
+                        }.start()
                     }
                     "getSharedFiles" -> {
                         val copy = pendingSharedFiles.toList()
@@ -122,20 +126,43 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun getInstalledUserApps(): List<Map<String, Any?>> {
         val pm = packageManager
-        val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
+        } else {
+            pm.getInstalledApplications(0)
+        }
+
         val result = mutableListOf<Map<String, Any?>>()
+        val seen = mutableSetOf<String>()
 
         for (appInfo in packages) {
+            val pkg = appInfo.packageName ?: continue
+            if (pkg == packageName || !seen.add(pkg)) continue
+
             val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            if (isSystem) continue
+            val isUpdatedSystem = (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            val hasLaunchIntent = pm.getLaunchIntentForPackage(pkg) != null
 
-            val apkPath = appInfo.sourceDir ?: continue
+            // Show all user apps, updated system apps, and launchable apps
+            if (isSystem && !isUpdatedSystem && !hasLaunchIntent) continue
+
+            val apkPath = appInfo.publicSourceDir ?: appInfo.sourceDir ?: continue
             val apkFile = File(apkPath)
-            if (!apkFile.exists()) continue
+            val sizeBytes = try {
+                if (apkFile.exists()) apkFile.length() else 0L
+            } catch (_: Exception) {
+                0L
+            }
 
-            val label = pm.getApplicationLabel(appInfo).toString()
+            val label = try {
+                pm.getApplicationLabel(appInfo).toString()
+            } catch (_: Exception) {
+                pkg
+            }
+
             val iconBytes = try {
                 drawableToPngBytes(pm.getApplicationIcon(appInfo))
             } catch (_: Exception) {
@@ -145,9 +172,9 @@ class MainActivity : FlutterActivity() {
             result.add(
                 mapOf(
                     "name" to label,
-                    "packageName" to appInfo.packageName,
+                    "packageName" to pkg,
                     "apkPath" to apkPath,
-                    "sizeBytes" to apkFile.length(),
+                    "sizeBytes" to sizeBytes,
                     "iconBytes" to iconBytes
                 )
             )
