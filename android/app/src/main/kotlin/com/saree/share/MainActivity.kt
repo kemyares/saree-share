@@ -20,18 +20,22 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.saree.share/apk"
-    private var pendingSharedFiles = mutableListOf<Map<String, Any>>()
+    private val pendingSharedFiles = mutableListOf<Map<String, Any>>()
+    private val pendingLock = Any()
+    private val shareExecutor = Executors.newSingleThreadExecutor()
+    private var methodChannel: MethodChannel? = null
     private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        handleShareIntent(intent)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        methodChannel = channel
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInstalledApps" -> {
                         Thread {
@@ -46,8 +50,11 @@ class MainActivity : FlutterActivity() {
                         }.start()
                     }
                     "getSharedFiles" -> {
-                        val copy = pendingSharedFiles.toList()
-                        pendingSharedFiles.clear()
+                        val copy = synchronized(pendingLock) {
+                            val drained = pendingSharedFiles.toList()
+                            pendingSharedFiles.clear()
+                            drained
+                        }
                         result.success(copy)
                     }
                     "startHotspot" -> startLocalHotspot(result)
@@ -58,7 +65,11 @@ class MainActivity : FlutterActivity() {
                     }
                     else -> result.notImplemented()
                 }
-            }
+        }
+
+        // Cold start: Dart also checks once in initState, and getSharedFiles
+        // drains the queue atomically, so notifying here cannot duplicate.
+        handleShareIntent(intent)
     }
 
     @Suppress("DEPRECATION")
@@ -113,6 +124,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         hotspotReservation?.close()
         hotspotReservation = null
+        shareExecutor.shutdown()
+        methodChannel = null
         super.onDestroy()
     }
 
@@ -125,51 +138,117 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null) return
-        when (intent.action) {
+        val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND -> {
                 val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
-                uri?.let { copyUriToCache(it) }
+                listOfNotNull(uri)
             }
             Intent.ACTION_SEND_MULTIPLE -> {
-                val uris: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                val list: ArrayList<Uri>? =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    } else {
+                        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                    }
+                list ?: emptyList()
+            }
+            else -> emptyList()
+        }
+        if (uris.isEmpty()) return
+
+        // Copy off the main thread so sharing a large file cannot freeze
+        // the UI or trigger an ANR, then notify Flutter on the main thread
+        // so files shared while the app is already running appear at once.
+        shareExecutor.execute {
+            var addedAny = false
+            for (uri in uris) {
+                if (copyUriToCache(uri)) addedAny = true
+            }
+            if (addedAny) {
+                runOnUiThread {
+                    methodChannel?.invokeMethod("sharedFilesReady", null)
                 }
-                uris?.forEach { copyUriToCache(it) }
             }
         }
     }
 
-    private fun copyUriToCache(uri: Uri) {
-        try {
-            var fileName = "shared_${System.currentTimeMillis()}"
+    private fun sanitizeSharedFileName(rawName: String?): String {
+        val fallback = "shared_${System.currentTimeMillis()}"
+        if (rawName.isNullOrBlank()) return fallback
+        // Strip any path components (traversal) and unsafe characters.
+        var name = rawName.substringAfterLast('/').substringAfterLast('\\')
+        name = name.replace(Regex("[\\u0000-\\u001F\\u007F<>:\"|?*]"), "_").trim()
+        name = name.trim('.', ' ')
+        if (name.isBlank()) return fallback
+        if (name.length > 180) {
+            val dot = name.lastIndexOf('.')
+            name = if (dot > 0 && name.length - dot <= 16) {
+                name.substring(0, 180 - (name.length - dot)) + name.substring(dot)
+            } else {
+                name.substring(0, 180)
+            }
+        }
+        return name
+    }
+
+    /** Reserves a unique cache file so duplicate names never overwrite. */
+    private fun reserveUniqueCacheFile(fileName: String): File? {
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        synchronized(pendingLock) {
+            var candidate = File(cacheDir, fileName)
+            var counter = 1
+            while (!candidate.createNewFile()) {
+                candidate = File(cacheDir, "$base ($counter)$ext")
+                counter++
+                if (counter > 1000) return null
+            }
+            return candidate
+        }
+    }
+
+    private fun copyUriToCache(uri: Uri): Boolean {
+        var outFile: File? = null
+        return try {
+            var rawName: String? = null
             contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (cursor.moveToFirst() && nameIndex >= 0) {
-                    fileName = cursor.getString(nameIndex) ?: fileName
+                    rawName = cursor.getString(nameIndex)
                 }
             }
-            val outFile = File(cacheDir, fileName)
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    input.copyTo(output)
+            val displayName = sanitizeSharedFileName(rawName)
+            val reserved = reserveUniqueCacheFile(displayName) ?: return false
+            outFile = reserved
+            val input = contentResolver.openInputStream(uri)
+            if (input == null) {
+                reserved.delete()
+                return false
+            }
+            input.use { stream ->
+                FileOutputStream(reserved).use { output ->
+                    stream.copyTo(output)
                 }
             }
-            if (outFile.exists()) {
+            synchronized(pendingLock) {
                 pendingSharedFiles.add(
                     mapOf(
-                        "name" to fileName,
-                        "path" to outFile.absolutePath,
-                        "sizeBytes" to outFile.length()
+                        "name" to displayName,
+                        "path" to reserved.absolutePath,
+                        "sizeBytes" to reserved.length()
                     )
                 )
             }
-        } catch (_: Exception) {}
+            true
+        } catch (_: Exception) {
+            outFile?.delete()
+            false
+        }
     }
 
     private fun drawableToPngBytes(drawable: Drawable): ByteArray? {
