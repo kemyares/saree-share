@@ -24,6 +24,7 @@ class SareeApp extends StatefulWidget {
 
 class _SareeAppState extends State<SareeApp> {
   ThemeMode _themeMode = ThemeMode.dark;
+  Locale _locale = const Locale('ar');
 
   @override
   void initState() {
@@ -34,8 +35,12 @@ class _SareeAppState extends State<SareeApp> {
   Future<void> _loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
     final isLight = prefs.getBool('saree_light_theme') ?? false;
+    final isEn = prefs.getBool('saree_lang_en') ?? false;
     if (mounted) {
-      setState(() => _themeMode = isLight ? ThemeMode.light : ThemeMode.dark);
+      setState(() {
+        _themeMode = isLight ? ThemeMode.light : ThemeMode.dark;
+        _locale = Locale(isEn ? 'en' : 'ar');
+      });
     }
   }
 
@@ -46,12 +51,19 @@ class _SareeAppState extends State<SareeApp> {
     await prefs.setBool('saree_light_theme', nextLight);
   }
 
+  Future<void> _toggleLocale() async {
+    final nextEn = _locale.languageCode == 'ar';
+    setState(() => _locale = Locale(nextEn ? 'en' : 'ar'));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('saree_lang_en', nextEn);
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'سريع | Saree',
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
+      locale: _locale,
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -96,7 +108,9 @@ class _SareeAppState extends State<SareeApp> {
       ),
       home: HomePage(
         isDark: _themeMode == ThemeMode.dark,
+        isArabic: _locale.languageCode == 'ar',
         onToggleTheme: _toggleTheme,
+        onToggleLocale: _toggleLocale,
       ),
     );
   }
@@ -182,12 +196,16 @@ class TransferRecord {
 
 class HomePage extends StatefulWidget {
   final bool isDark;
+  final bool isArabic;
   final VoidCallback onToggleTheme;
+  final VoidCallback onToggleLocale;
 
   const HomePage({
     super.key,
     required this.isDark,
+    required this.isArabic,
     required this.onToggleTheme,
+    required this.onToggleLocale,
   });
 
   @override
@@ -208,6 +226,7 @@ class _HomePageState extends State<HomePage>
 
   List<InstalledApp> _apps = [];
   String _appQuery = '';
+  bool _sortAppsBySize = false;
   bool _loadingApps = false;
   final List<QueuedFile> _queue = [];
   final List<TransferRecord> _history = [];
@@ -341,6 +360,11 @@ class _HomePageState extends State<HomePage>
 
   void _showToast(String msg, {bool isError = false}) {
     if (!mounted) return;
+    if (isError) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.lightImpact();
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
