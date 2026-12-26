@@ -1801,7 +1801,15 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
     );
   }
 
+  String _historyFilter = 'all';
+
   Widget _buildHistoryTab() {
+    final items = _history.where((h) {
+      if (_historyFilter == 'sent') return h.isSent;
+      if (_historyFilter == 'received') return !h.isSent;
+      return true;
+    }).toList();
+
     return Column(
       children: [
         Padding(
@@ -1810,7 +1818,7 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'سجل النقل (${_history.length})',
+                'سجل النقل (${items.length})',
                 style:
                     const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
@@ -1828,16 +1836,40 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('الكل'),
+                selected: _historyFilter == 'all',
+                onSelected: (_) => setState(() => _historyFilter = 'all'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('مرسل'),
+                selected: _historyFilter == 'sent',
+                onSelected: (_) => setState(() => _historyFilter = 'sent'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('مستقبَل'),
+                selected: _historyFilter == 'received',
+                onSelected: (_) => setState(() => _historyFilter = 'received'),
+              ),
+            ],
+          ),
+        ),
         Expanded(
-          child: _history.isEmpty
+          child: items.isEmpty
               ? const Center(
                   child: Text('لا توجد عمليات نقل بعد'),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(14),
-                  itemCount: _history.length,
+                  itemCount: items.length,
                   itemBuilder: (context, i) {
-                    final h = _history[i];
+                    final h = items[i];
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
@@ -1861,7 +1893,7 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis),
                         subtitle: Text(
-                            '${h.sizeLabel} • ${h.isSent ? 'إلى' : 'من'} ${h.peer} • ${h.timeLabel}'),
+                            '${h.sizeLabel} • ${h.isSent ? 'إلى' : 'من'} ${h.peer} • ${h.timeLabel}${h.filePath.isNotEmpty ? ' • اضغط للفتح' : ''}'),
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
