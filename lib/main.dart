@@ -16,6 +16,52 @@ void main() {
   runApp(const SareeApp());
 }
 
+/// Largest single file the receive server accepts (4 GiB).
+const int _maxUploadBytes = 4 * 1024 * 1024 * 1024;
+
+/// Largest text/link payload accepted by POST /text (64 KiB).
+const int _maxTextBytes = 64 * 1024;
+
+/// Turns a sender-supplied file name into a safe local file name.
+/// Falls back to a generated name when nothing usable remains
+/// (empty, whitespace-only, or dot-only names).
+String _safeReceivedFileName(String rawName) {
+  var safe = Uri.decodeComponent(rawName)
+      .replaceAll(RegExp(r'[/\\]'), '_')
+      .replaceAll(RegExp(r'[\x00-\x1f]'), '_')
+      .replaceAll('..', '_')
+      .trim()
+      .replaceAll(RegExp(r'^\.+'), '')
+      .trim();
+  if (safe.isEmpty) {
+    safe = 'file_${DateTime.now().millisecondsSinceEpoch}';
+  }
+  return safe;
+}
+
+/// Reserves a file in [dir] for [fileName] without overwriting an
+/// existing file: "name.ext", then "name (1).ext", "name (2).ext", ...
+/// The file is created exclusively so concurrent uploads with the
+/// same name cannot pick the same path.
+Future<File> _reserveUniqueReceivedFile(Directory dir, String fileName) async {
+  final dot = fileName.lastIndexOf('.');
+  final hasExtension = dot > 0 && dot < fileName.length - 1;
+  final base = hasExtension ? fileName.substring(0, dot) : fileName;
+  final extension = hasExtension ? fileName.substring(dot) : '';
+  var candidate = File('${dir.path}/$fileName');
+  var suffix = 1;
+  while (true) {
+    try {
+      await candidate.create(exclusive: true);
+      return candidate;
+    } on FileSystemException {
+      if (!await candidate.exists()) rethrow;
+      candidate = File('${dir.path}/$base ($suffix)$extension');
+      suffix++;
+    }
+  }
+}
+
 class SareeApp extends StatefulWidget {
   const SareeApp({super.key});
 
@@ -777,6 +823,10 @@ class _HomePageState extends State<HomePage>
       _showToast('وضع الاستقبال جاهز على $_localIp');
 
       server.listen((HttpRequest req) async {
+        File? partialFile;
+        IOSink? activeSink;
+        var uploadCompleted = false;
+        try {
         if (req.method == 'POST' && req.uri.path == '/upload') {
           if (_privateRoom &&
               _roomPassword.isNotEmpty &&
@@ -791,10 +841,7 @@ class _HomePageState extends State<HomePage>
 
           final rawName = req.headers.value('x-file-name') ??
               'file_${DateTime.now().millisecondsSinceEpoch}';
-          final fileName = Uri.decodeComponent(rawName)
-              .replaceAll(RegExp(r'[/\\]'), '_')
-              .replaceAll('..', '_')
-              .trim();
+          final fileName = _safeReceivedFileName(rawName);
           final sender = Uri.decodeComponent(
               req.headers.value('x-sender-name') ?? 'جهاز قريب');
           final declaredSize =
@@ -802,6 +849,17 @@ class _HomePageState extends State<HomePage>
           final sizeLabel = declaredSize > 0
               ? '${(declaredSize / (1024 * 1024)).toStringAsFixed(1)} MB'
               : 'غير معروف';
+
+          if (declaredSize > _maxUploadBytes ||
+              req.contentLength > _maxUploadBytes) {
+            req.response
+              ..statusCode = HttpStatus.requestEntityTooLarge
+              ..write('File too large')
+              ..close();
+            _showToast('تم رفض $fileName: الحجم أكبر من الحد المسموح',
+                isError: true);
+            return;
+          }
 
           if (!_autoAccept) {
             final approved =
@@ -817,27 +875,66 @@ class _HomePageState extends State<HomePage>
           }
 
           final dir = await _resolveDownloadDirectory();
-          final outFile = File('${dir.path}/$fileName');
+          final outFile = await _reserveUniqueReceivedFile(dir, fileName);
+          partialFile = outFile;
+          final savedName = outFile.path.split('/').last;
           final sink = outFile.openWrite();
-          await sink.addStream(req);
+          activeSink = sink;
+          var receivedBytes = 0;
+          var tooLarge = false;
+          await for (final chunk in req) {
+            receivedBytes += chunk.length;
+            if (receivedBytes > _maxUploadBytes) {
+              tooLarge = true;
+              break;
+            }
+            sink.add(chunk);
+          }
           await sink.flush();
           await sink.close();
+          activeSink = null;
+
+          if (tooLarge) {
+            if (await outFile.exists()) await outFile.delete();
+            partialFile = null;
+            req.response
+              ..statusCode = HttpStatus.requestEntityTooLarge
+              ..write('File too large')
+              ..close();
+            _showToast('تم رفض $fileName: الحجم أكبر من الحد المسموح',
+                isError: true);
+            return;
+          }
 
           final sizeBytes = await outFile.length();
+          if (declaredSize > 0 && sizeBytes != declaredSize) {
+            if (await outFile.exists()) await outFile.delete();
+            partialFile = null;
+            req.response
+              ..statusCode = HttpStatus.badRequest
+              ..write('Incomplete upload')
+              ..close();
+            _showToast('⚠️ وصل ملف $fileName ناقص وتم حذفه',
+                isError: true);
+            return;
+          }
           final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
           final expectedHash = req.headers.value('x-sha256');
           if (expectedHash != null && expectedHash.isNotEmpty) {
             final actualHash = (await sha256.bind(outFile.openRead()).first).toString();
             if (actualHash != expectedHash) {
+              if (await outFile.exists()) await outFile.delete();
+              partialFile = null;
               req.response
                 ..statusCode = HttpStatus.unprocessableEntity
                 ..write('SHA-256 mismatch')
                 ..close();
-              _showToast('⚠️ تحذير: ملف $fileName لم يطابق بصمة SHA-256',
+              _showToast('⚠️ تحذير: ملف $fileName لم يطابق بصمة SHA-256 وتم حذفه',
                   isError: true);
               return;
             }
           }
+          uploadCompleted = true;
 
           req.response
             ..statusCode = HttpStatus.ok
@@ -849,7 +946,7 @@ class _HomePageState extends State<HomePage>
               _history.insert(
                 0,
                 TransferRecord(
-                  name: fileName,
+                  name: savedName,
                   sizeLabel: '$sizeMb MB',
                   isSent: false,
                   peer: sender,
@@ -859,7 +956,7 @@ class _HomePageState extends State<HomePage>
               );
             });
             await _saveSettings();
-            _showToast('📥 تم حفظ $fileName في Downloads');
+            _showToast('📥 تم حفظ $savedName في Downloads');
           }
         } else if (req.method == 'POST' && req.uri.path == '/text') {
           if (_privateRoom &&
@@ -872,7 +969,24 @@ class _HomePageState extends State<HomePage>
             _showToast('تم رفض نص بكلمة سر خاطئة', isError: true);
             return;
           }
-          final body = await utf8.decoder.bind(req).join();
+          final bodyBytes = <int>[];
+          var textTooLarge = false;
+          await for (final chunk in req) {
+            bodyBytes.addAll(chunk);
+            if (bodyBytes.length > _maxTextBytes) {
+              textTooLarge = true;
+              break;
+            }
+          }
+          if (textTooLarge) {
+            req.response
+              ..statusCode = HttpStatus.requestEntityTooLarge
+              ..write('Text too large')
+              ..close();
+            _showToast('تم رفض نص أكبر من الحد المسموح', isError: true);
+            return;
+          }
+          final body = utf8.decode(bodyBytes);
           final sender = Uri.decodeComponent(
               req.headers.value('x-sender-name') ?? 'جهاز قريب');
           req.response
@@ -909,6 +1023,28 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
 <button onclick="send()">إرسال الآن</button><div id="st"></div></div>
 <script>async function send(){const files=document.getElementById('f').files;const pwd=document.getElementById('p').value;const st=document.getElementById('st');if(!files.length){st.textContent='اختر ملفاً أولاً';return;}for(const f of files){st.textContent='جاري إرسال '+f.name+'...';const h={'x-file-name':encodeURIComponent(f.name),'x-sender-name':encodeURIComponent('متصفح الويب'),'x-file-size':String(f.size)};if(pwd)h['x-room-password']=pwd;const r=await fetch('/upload',{method:'POST',headers:h,body:f});st.textContent=r.ok?'✅ تم إرسال '+f.name:'❌ خطأ ('+r.status+')';}}</script></body></html>''');
           await req.response.close();
+        }
+        } catch (e) {
+          try {
+            await activeSink?.close();
+          } catch (_) {}
+          final fileToDelete = partialFile;
+          if (!uploadCompleted && fileToDelete != null) {
+            try {
+              if (await fileToDelete.exists()) await fileToDelete.delete();
+            } catch (_) {}
+          }
+          try {
+            req.response
+              ..statusCode = HttpStatus.internalServerError
+              ..write('Receive failed');
+            await req.response.close();
+          } catch (_) {}
+          _showToast(
+              fileToDelete != null && !uploadCompleted
+                  ? 'حدث خطأ أثناء الاستقبال وتم حذف الملف الناقص'
+                  : 'حدث خطأ أثناء الاستقبال',
+              isError: true);
         }
       });
     } catch (e) {
