@@ -308,7 +308,7 @@ class _HomePageState extends State<HomePage>
         }
       });
 
-      _udpTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
+      _udpTimer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
         if (_localIp.startsWith('http://')) {
           final payload = jsonEncode({
             'name': _deviceName,
@@ -1584,9 +1584,51 @@ class _RadarPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final maxRadius = min(size.width, size.height) / 2;
 
+    // Subtle concentric grid rings
+    final gridPaint = Paint()
+      ..color = const Color(0xFF06B6D4).withValues(alpha: 0.14)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    for (int r = 1; r <= 3; r++) {
+      canvas.drawCircle(center, maxRadius * (r / 3), gridPaint);
+    }
+
+    // Subtle crosshairs
+    canvas.drawLine(
+      Offset(center.dx - maxRadius, center.dy),
+      Offset(center.dx + maxRadius, center.dy),
+      gridPaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx, center.dy - maxRadius),
+      Offset(center.dx, center.dy + maxRadius),
+      gridPaint,
+    );
+
+    // Rotating sweep beam
+    final angle = progress * 2 * pi;
+    final sweepPaint = Paint()
+      ..shader = SweepGradient(
+        startAngle: 0,
+        endAngle: pi / 2,
+        colors: [
+          const Color(0xFF06B6D4).withValues(alpha: 0.0),
+          const Color(0xFF06B6D4).withValues(alpha: 0.35),
+        ],
+        transform: GradientRotation(angle),
+      ).createShader(Rect.fromCircle(center: center, radius: maxRadius));
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: maxRadius),
+      angle,
+      pi / 2,
+      true,
+      sweepPaint,
+    );
+
+    // Pulsing wave rings
     for (int i = 0; i < 3; i++) {
       final t = (progress + i / 3) % 1.0;
-      final radius = 24 + (maxRadius - 24) * t;
+      final radius = 26 + (maxRadius - 26) * t;
       final paint = Paint()
         ..color = const Color(0xFF3B82F6).withValues(alpha: (1 - t) * 0.55)
         ..style = PaintingStyle.stroke
