@@ -227,7 +227,8 @@ class _HomePageState extends State<HomePage> {
           final dir = await getApplicationDocumentsDirectory();
           final outFile = File('${dir.path}/$fileName');
           final sink = outFile.openWrite();
-          await req.pipe(sink);
+          await sink.addStream(req);
+          await sink.flush();
           await sink.close();
 
           req.response
