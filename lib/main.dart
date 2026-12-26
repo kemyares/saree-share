@@ -240,6 +240,10 @@ class _HomePageState extends State<HomePage>
   HttpServer? _server;
   bool _serverRunning = false;
 
+  RawDatagramSocket? _udpSocket;
+  Timer? _udpTimer;
+  final Map<String, Map<String, String>> _discoveredDevices = {};
+
   late final AnimationController _radarCtrl;
   final TextEditingController _targetIpController =
       TextEditingController(text: 'http://192.168.1.10:8080');
@@ -256,15 +260,71 @@ class _HomePageState extends State<HomePage>
     _detectLocalIp();
     _loadInstalledApps();
     _checkSharedFiles();
+    _startUdpDiscovery();
   }
 
   @override
   void dispose() {
+    _udpTimer?.cancel();
+    _udpSocket?.close();
     _radarCtrl.dispose();
     _server?.close(force: true);
     _targetIpController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _startUdpDiscovery() async {
+    try {
+      final socket = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        8081,
+        reuseAddress: true,
+        reusePort: false,
+      );
+      socket.broadcastEnabled = true;
+      _udpSocket = socket;
+
+      socket.listen((event) {
+        if (event == RawSocketEvent.read) {
+          final dg = socket.receive();
+          if (dg == null) return;
+          try {
+            final msg = utf8.decode(dg.data);
+            final data = jsonDecode(msg) as Map<String, dynamic>;
+            final url = data['url']?.toString() ?? '';
+            final name = data['name']?.toString() ?? 'جهاز قريب';
+            final code = data['code']?.toString() ?? '';
+            if (url.isNotEmpty && url != _localIp && mounted) {
+              setState(() {
+                _discoveredDevices[url] = {
+                  'name': name,
+                  'url': url,
+                  'code': code,
+                };
+              });
+            }
+          } catch (_) {}
+        }
+      });
+
+      _udpTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
+        if (_localIp.startsWith('http://')) {
+          final payload = jsonEncode({
+            'name': _deviceName,
+            'url': _localIp,
+            'code': _roomCode,
+          });
+          try {
+            socket.send(
+              utf8.encode(payload),
+              InternetAddress('255.255.255.255'),
+              8081,
+            );
+          } catch (_) {}
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadSettings() async {
