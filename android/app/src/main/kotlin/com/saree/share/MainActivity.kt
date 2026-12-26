@@ -1,5 +1,6 @@
 package com.saree.share
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -8,7 +9,10 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +24,7 @@ import java.io.FileOutputStream
 class MainActivity : FlutterActivity() {
     private val channelName = "com.saree.share/apk"
     private var pendingSharedFiles = mutableListOf<Map<String, Any>>()
+    private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,9 +50,70 @@ class MainActivity : FlutterActivity() {
                         pendingSharedFiles.clear()
                         result.success(copy)
                     }
+                    "startHotspot" -> startLocalHotspot(result)
+                    "stopHotspot" -> {
+                        hotspotReservation?.close()
+                        hotspotReservation = null
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startLocalHotspot(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.error("UNSUPPORTED", "Requires Android 8.0+", null)
+            return
+        }
+        try {
+            val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            hotspotReservation?.close()
+            wifiManager.startLocalOnlyHotspot(
+                object : WifiManager.LocalOnlyHotspotCallback() {
+                    override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                        super.onStarted(reservation)
+                        hotspotReservation = reservation
+                        val config = reservation.wifiConfiguration
+                        val ssid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            reservation.softApConfiguration.ssid ?: config?.SSID ?: ""
+                        } else {
+                            config?.SSID ?: ""
+                        }
+                        val password = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            reservation.softApConfiguration.passphrase ?: config?.preSharedKey ?: ""
+                        } else {
+                            config?.preSharedKey ?: ""
+                        }
+                        runOnUiThread {
+                            result.success(mapOf("ssid" to ssid, "password" to password))
+                        }
+                    }
+
+                    override fun onFailed(reason: Int) {
+                        super.onFailed(reason)
+                        runOnUiThread {
+                            result.error("HOTSPOT_FAILED", "Reason code: $reason", null)
+                        }
+                    }
+
+                    override fun onStopped() {
+                        super.onStopped()
+                        hotspotReservation = null
+                    }
+                },
+                Handler(Looper.getMainLooper())
+            )
+        } catch (e: Exception) {
+            result.error("HOTSPOT_ERROR", e.localizedMessage, null)
+        }
+    }
+
+    override fun onDestroy() {
+        hotspotReservation?.close()
+        hotspotReservation = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
