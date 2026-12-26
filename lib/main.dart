@@ -702,6 +702,19 @@ class _HomePageState extends State<HomePage>
 
           final sizeBytes = await outFile.length();
           final sizeMb = (sizeBytes / (1024 * 1024)).toStringAsFixed(1);
+          final expectedHash = req.headers.value('x-sha256');
+          if (expectedHash != null && expectedHash.isNotEmpty) {
+            final actualHash = (await sha256.bind(outFile.openRead()).first).toString();
+            if (actualHash != expectedHash) {
+              req.response
+                ..statusCode = HttpStatus.unprocessableEntity
+                ..write('SHA-256 mismatch')
+                ..close();
+              _showToast('⚠️ تحذير: ملف $fileName لم يطابق بصمة SHA-256',
+                  isError: true);
+              return;
+            }
+          }
 
           req.response
             ..statusCode = HttpStatus.ok
@@ -725,10 +738,22 @@ class _HomePageState extends State<HomePage>
             _showToast('📥 تم حفظ $fileName في Downloads');
           }
         } else {
-          req.response
-            ..statusCode = HttpStatus.ok
-            ..write('Saree Share Server Ready')
-            ..close();
+          req.response.headers.contentType = ContentType.html;
+          req.response.write('''<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سريع | إرسال ملف</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#f1f5f9;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
+.card{background:#16203a;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:24px;max-width:380px;width:100%;text-align:center}
+input,button{width:100%;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;font-size:15px}
+input{background:#0b1020;color:#fff;border:1px solid rgba(255,255,255,.15)}
+button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
+#st{margin-top:12px;font-size:13px;color:#93c5fd}</style></head>
+<body><div class="card"><h2>⚡ سريع | إرسال إلى $_deviceName</h2>
+<input type="file" id="f" multiple>
+<input type="password" id="p" placeholder="كلمة سر الغرفة (إن وجدت)">
+<button onclick="send()">إرسال الآن</button><div id="st"></div></div>
+<script>async function send(){const files=document.getElementById('f').files;const pwd=document.getElementById('p').value;const st=document.getElementById('st');if(!files.length){st.textContent='اختر ملفاً أولاً';return;}for(const f of files){st.textContent='جاري إرسال '+f.name+'...';const h={'x-file-name':encodeURIComponent(f.name),'x-sender-name':encodeURIComponent('متصفح الويب'),'x-file-size':String(f.size)};if(pwd)h['x-room-password']=pwd;const r=await fetch('/upload',{method:'POST',headers:h,body:f});st.textContent=r.ok?'✅ تم إرسال '+f.name:'❌ خطأ ('+r.status+')';}}</script></body></html>''');
+          await req.response.close();
         }
       });
     } catch (e) {
@@ -1137,12 +1162,16 @@ class _HomePageState extends State<HomePage>
 
   Widget _buildAppsTab() {
     final filtered = _appQuery.isEmpty
-        ? _apps
+        ? List<InstalledApp>.from(_apps)
         : _apps
             .where((a) =>
                 a.name.toLowerCase().contains(_appQuery.toLowerCase()) ||
                 a.packageName.toLowerCase().contains(_appQuery.toLowerCase()))
             .toList();
+
+    if (_sortAppsBySize) {
+      filtered.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
+    }
 
     if (_loadingApps) {
       return const Center(child: CircularProgressIndicator());
@@ -1152,16 +1181,33 @@ class _HomePageState extends State<HomePage>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-          child: TextField(
-            onChanged: (v) => setState(() => _appQuery = v.trim()),
-            decoration: InputDecoration(
-              hintText: 'ابحث عن تطبيق بالاسم...',
-              prefixIcon: const Icon(Icons.search),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  onChanged: (v) => setState(() => _appQuery = v.trim()),
+                  decoration: InputDecoration(
+                    hintText: 'ابحث عن تطبيق بالاسم...',
+                    prefixIcon: const Icon(Icons.search),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    isDense: true,
+                  ),
+                ),
               ),
-              isDense: true,
-            ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: _sortAppsBySize ? 'مرتّب بالحجم' : 'مرتّب بالاسم',
+                onPressed: () =>
+                    setState(() => _sortAppsBySize = !_sortAppsBySize),
+                icon: Icon(
+                  _sortAppsBySize
+                      ? Icons.data_usage_rounded
+                      : Icons.sort_by_alpha_rounded,
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(
