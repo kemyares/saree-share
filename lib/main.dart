@@ -327,6 +327,66 @@ class _HomePageState extends State<HomePage>
     } catch (_) {}
   }
 
+  bool _isScanning = false;
+
+  Future<void> _scanLocalSubnet() async {
+    if (_isScanning) return;
+    await _detectLocalIp();
+    final match = RegExp(r'http://(\d+\.\d+\.\d+)\.\d+:8080').firstMatch(_localIp);
+    if (match == null) {
+      _showToast('تأكد من الاتصال بشبكة Wi-Fi أو Hotspot أولاً', isError: true);
+      return;
+    }
+    final prefix = match.group(1)!;
+    setState(() => _isScanning = true);
+    int found = 0;
+
+    try {
+      for (int start = 1; start <= 254; start += 32) {
+        final end = min(start + 31, 254);
+        final futures = <Future<void>>[];
+        for (int host = start; host <= end; host++) {
+          final url = 'http://$prefix.$host:8080';
+          if (url == _localIp) continue;
+          futures.add(() async {
+            final client = HttpClient()
+              ..connectionTimeout = const Duration(milliseconds: 350);
+            try {
+              final req = await client.getUrl(Uri.parse('$url/info'));
+              final resp = await req.close().timeout(const Duration(milliseconds: 450));
+              if (resp.statusCode == 200) {
+                final body = await resp.transform(utf8.decoder).join();
+                final data = jsonDecode(body) as Map<String, dynamic>;
+                if (data['app'] == 'saree' && mounted) {
+                  found++;
+                  setState(() {
+                    _discoveredDevices[url] = {
+                      'name': data['name']?.toString() ?? 'جهاز قريب',
+                      'url': url,
+                      'code': data['code']?.toString() ?? '',
+                      'locked': data['locked'] == true ? '1' : '0',
+                    };
+                  });
+                }
+              }
+            } catch (_) {
+            } finally {
+              client.close(force: true);
+            }
+          }());
+        }
+        await Future.wait(futures);
+      }
+      if (mounted) {
+        _showToast(found > 0
+            ? 'تم اكتشاف $found جهاز على الشبكة ⚡'
+            : 'لم يتم العثور على أجهزة أخرى تفتح تطبيق سريع');
+      }
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+  }
+
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final savedHistory = prefs.getString('saree_history');
@@ -737,6 +797,16 @@ class _HomePageState extends State<HomePage>
             await _saveSettings();
             _showToast('📥 تم حفظ $fileName في Downloads');
           }
+        } else if (req.method == 'GET' && req.uri.path == '/info') {
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode({
+            'app': 'saree',
+            'name': _deviceName,
+            'url': _localIp,
+            'code': _roomCode,
+            'locked': _privateRoom && _roomPassword.isNotEmpty,
+          }));
+          await req.response.close();
         } else {
           req.response.headers.contentType = ContentType.html;
           req.response.write('''<!DOCTYPE html>
@@ -920,22 +990,17 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
                       style:
                           TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.4),
-                        ),
+                    TextButton.icon(
+                      onPressed: _isScanning ? null : _scanLocalSubnet,
+                      icon: Icon(
+                        _isScanning ? Icons.hourglass_top : Icons.radar_rounded,
+                        size: 16,
                       ),
-                      child: const Text(
-                        'Wi-Fi محلي جاهز',
-                        style: TextStyle(
-                          fontSize: 11,
+                      label: Text(
+                        _isScanning ? 'جاري الفحص...' : 'فحص الشبكة',
+                        style: const TextStyle(
+                          fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF10B981),
                         ),
                       ),
                     ),
