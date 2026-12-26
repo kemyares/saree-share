@@ -1,0 +1,24 @@
+name: saree_android
+description: سريع - تطبيق أندرويد لمشاركة ونقل واستقبال الملفات والتطبيقات (APK) بسرعة عالية عبر الواي فاي المحلي.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  file_picker: ^8.1.2
+  path_provider: ^2.1.4
+  http: ^1.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

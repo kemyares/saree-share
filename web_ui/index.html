@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سريع | مشاركة ونقل الملفات والتطبيقات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-elev: #121a30;
+      --bg-card: #16203a;
+      --bg-hover: #1d2a4b;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.35);
+      --accent: #06b6d4;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 16px;
+    }
+
+    body.light {
+      --bg: #f1f5f9;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #e2e8f0;
+      --border: rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-glow: rgba(37, 99, 235, 0.25);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #162447 0%, var(--bg) 45%, #070a14 100%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    body.light {
+      background: linear-gradient(135deg, #e0f2fe 0%, #f1f5f9 50%, #e2e8f0 100%);
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 18px;
+      background: rgba(18, 26, 48, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 24px var(--primary-glow);
+      font-size: 22px;
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #6ee7b7;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 10px var(--success);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    .btn {
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 13.5px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.18s ease;
+    }
+
+    .btn:hover { background: var(--bg-hover); transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #2563eb);
+      border-color: transparent;
+      box-shadow: 0 6px 18px var(--primary-glow);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-success {
+      background: linear-gradient(135deg, var(--success), #059669);
+      border-color: transparent;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    /* Navigation Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      background: rgba(18, 26, 48, 0.7);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 16px;
+      margin-bottom: 22px;
+      overflow-x: auto;
+    }
+
+    .tab {
+      font-family: inherit;
+      flex: 1;
+      min-width: 115px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .tab.active {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(6, 182, 212, 0.2));
+      color: #fff;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+
+    .panel { display: none; animation: fadeIn 0.22s ease; }
+    .panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Grid Layout */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: rgba(22, 32, 58, 0.82);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed rgba(59, 130, 246, 0.45);
+      border-radius: 16px;
+      padding: 28px 18px;
+      text-align: center;
+      background: rgba(59, 130, 246, 0.05);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(6, 182, 212, 0.1);
+      transform: scale(1.01);
+    }
+
+    .dropzone .icon {
+      font-size: 40px;
+      margin-bottom: 8px;
+    }
+
+    .dropzone h3 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .dropzone p {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* File Queue */
+    .file-list {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      background: rgba(11, 16, 32, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .file-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .file-ico {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(59, 130, 246, 0.16);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .file-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+
+    .file-size {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Radar */
+    .radar-wrap {
+      position: relative;
+      height: 250px;
+      border-radius: 16px;
+      background: radial-gradient(circle at center, rgba(6, 182, 212, 0.14) 0%, rgba(11, 16, 32, 0.85) 70%);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      animation: radarWave 3.2s linear infinite;
+    }
+    .ring:nth-child(2) { animation-delay: 1.05s; }
+    .ring:nth-child(3) { animation-delay: 2.1s; }
+
+    @keyframes radarWave {
+      0% { width: 48px; height: 48px; opacity: 0.9; }
+      100% { width: 280px; height: 280px; opacity: 0; }
+    }
+
+    .me-node {
+      position: relative;
+      z-index: 2;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      box-shadow: 0 0 28px var(--primary-glow);
+      border: 2px solid rgba(255,255,255,0.4);
+    }
+
+    .device-node {
+      position: absolute;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: transform 0.18s ease;
+    }
+    .device-node:hover { transform: scale(1.08); }
+    .device-node .circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 2px solid rgba(148, 163, 184, 0.4);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+    }
+    .device-node.selected .circle {
+      border-color: var(--success);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.18);
+    }
+    .device-node span {
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(11, 16, 32, 0.85);
+      padding: 1px 7px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .devices-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .device-card {
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(11, 16, 32, 0.6);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .device-card:hover { background: var(--bg-hover); }
+    .device-card.selected {
+      border-color: var(--success);
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    /* Apps Grid */
+    .apps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 12px;
+    }
+
+    .app-card {
+      background: rgba(11, 16, 32, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: all 0.18s ease;
+    }
+    .app-card:hover { border-color: rgba(59, 130, 246, 0.5); transform: translateY(-2px); }
+
+    .app-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .app-ico {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    /* Progress Box */
+    .progress-box {
+      margin-top: 16px;
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(11, 16, 32, 0.78);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      display: none;
+    }
+    .progress-box.show { display: block; }
+
+    .progress-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      margin: 10px 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--primary), var(--accent), var(--success));
+      transition: width 0.15s linear;
+    }
+
+    .progress-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Receive Card */
+    .qr-box {
+      width: 170px;
+      height: 170px;
+      margin: 14px auto;
+      background: #fff;
+      border-radius: 16px;
+      padding: 12px;
+      display: grid;
+      place-items: center;
+    }
+
+    .room-code {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 6px;
+      text-align: center;
+      color: var(--accent);
+      background: rgba(6, 182, 212, 0.1);
+      border: 1px dashed rgba(6, 182, 212, 0.45);
+      border-radius: 12px;
+      padding: 10px;
+      margin: 12px auto;
+      max-width: 240px;
+    }
+
+    /* History */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: rgba(11, 16, 32, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      flex-wrap: wrap;
+    }
+
+    .status-ok { color: #6ee7b7; background: rgba(16, 185, 129, 0.14); padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .status-in { color: #93c5fd; background: rgba(59, 130, 246, 0.14); padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(6px);
+      display: none;
+      place-items: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.show { display: grid; }
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #10b981;
+      color: #052e16;
+      font-weight: 800;
+      font-size: 13.5px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: 0 10px 28px rgba(16, 185, 129, 0.4);
+      transition: transform 0.25s ease;
+      z-index: 60;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <h1>سريع | Saree'</h1>
+          <p>مشاركة ونقل واستقبال الملفات والتطبيقات بسرعة فائقة</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="pill"><span class="dot"></span> شبكة Wi-Fi محلية جاهزة</div>
+        <button class="btn" id="themeToggleBtn" title="تبديل المظهر">☀️ فاتح</button>
+        <button class="btn" id="renameDeviceBtn">📱 اسم جهازي: <span id="myDeviceName">جهازي</span></button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="send">📤 إرسال ملفات</button>
+      <button class="tab" data-tab="apps">📦 مشاركة تطبيقات (APK)</button>
+      <button class="tab" data-tab="receive">📥 استقبال</button>
+      <button class="tab" data-tab="history">🕒 سجل النقل</button>
+    </nav>
+
+    <!-- SEND PANEL -->
+    <section class="panel active" id="panel-send">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>اختر الملفات للإرسال</span>
+            <span class="badge" id="queueCount">0 ملف</span>
+          </div>
+
+          <div class="dropzone" id="dropzone">
+            <div class="icon">📁</div>
+            <h3>اسحب وأفلت الملفات هنا</h3>
+            <p>أو اضغط لاختيار صور، فيديوهات، مستندات، أو ملفات APK</p>
+            <input type="file" id="fileInput" multiple hidden />
+          </div>
+
+          <div class="file-list" id="fileQueue"></div>
+
+          <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+            <button class="btn btn-primary" id="startSendBtn" style="flex:1; justify-content:center;">⚡ إرسال الآن</button>
+            <button class="btn" id="addSampleBtn">+ ملفات تجريبية</button>
+            <button class="btn btn-danger" id="clearQueueBtn">مسح</button>
+          </div>
+
+          <div class="progress-box" id="progressBox">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong id="progressLabel">جاري الإرسال إلى...</strong>
+              <span id="progressPct" style="color:var(--accent); font-weight:800;">0%</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+            <div class="progress-stats">
+              <span id="progressSpeed">0 MB/s</span>
+              <span id="progressEta">المتبقي: --</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>رادار الأجهزة القريبة</span>
+            <button class="btn" id="scanBtn" style="padding:5px 10px; font-size:12px;">🔄 تحديث</button>
+          </div>
+
+          <div class="radar-wrap">
+            <div class="ring"></div>
+            <div class="ring"></div>
+            <div class="ring"></div>
+            <div class="me-node" title="جهازك">📱</div>
+
+            <div class="device-node selected" data-id="d1" style="top:24px; right:36px;">
+              <div class="circle">💻</div>
+              <span>لابتوب أحمد</span>
+            </div>
+            <div class="device-node" data-id="d2" style="bottom:28px; left:40px;">
+              <div class="circle">📱</div>
+              <span>Galaxy S24</span>
+            </div>
+            <div class="device-node" data-id="d3" style="top:38px; left:48px;">
+              <div class="circle">📲</div>
+              <span>iPhone 15</span>
+            </div>
+          </div>
+
+          <div class="devices-grid" id="devicesList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPS PANEL -->
+    <section class="panel" id="panel-apps">
+      <div class="card">
+        <div class="card-title">
+          <span>تطبيقات جاهزة للمشاركة السريعة (APK)</span>
+          <span class="badge">إرسال بنقرة واحدة</span>
+        </div>
+        <div class="apps-grid" id="appsGrid"></div>
+      </div>
+    </section>
+
+    <!-- RECEIVE PANEL -->
+    <section class="panel" id="panel-receive">
+      <div class="grid-2">
+        <div class="card" style="text-align:center;">
+          <div class="card-title" style="justify-content:center;">
+            <span>أنت مرئي الآن على الشبكة</span>
+          </div>
+          <p style="font-size:13px; color:var(--muted);">خلي الطرف التاني يمسح كود الـ QR أو يكتب كود الربط السريع</p>
+          <div class="qr-box" id="qrBox">
+            <svg width="142" height="142" viewBox="0 0 21 21" fill="#0f172a">
+              <rect x="0" y="0" width="7" height="7"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3"/>
+              <rect x="14" y="0" width="7" height="7"/><rect x="15" y="1" width="5" height="5" fill="#fff"/><rect x="16" y="2" width="3" height="3"/>
+              <rect x="0" y="14" width="7" height="7"/><rect x="1" y="15" width="5" height="5" fill="#fff"/><rect x="2" y="16" width="3" height="3"/>
+              <rect x="9" y="1" width="2" height="2"/><rect x="9" y="5" width="2" height="4"/><rect x="12" y="3" width="1" height="3"/>
+              <rect x="1" y="9" width="3" height="2"/><rect x="6" y="9" width="4" height="2"/><rect x="12" y="9" width="3" height="2"/><rect x="17" y="9" width="3" height="2"/>
+              <rect x="9" y="13" width="2" height="4"/><rect x="13" y="13" width="3" height="3"/><rect x="17" y="15" width="3" height="3"/><rect x="11" y="18" width="4" height="2"/>
+              <rect x="15" y="19" width="2" height="2"/>
+            </svg>
+          </div>
+          <div class="room-code" id="roomCode">482-915</div>
+          <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            <button class="btn" id="newCodeBtn">🔄 كود جديد</button>
+            <button class="btn btn-success" id="simulateIncomingBtn">📥 محاكاة استقبال ملف</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>إعدادات الاستقبال</span></div>
+          <div class="history-list">
+            <div class="history-item">
+              <div>
+                <strong>قبول تلقائي من أجهزتي</strong>
+                <div style="font-size:12px; color:var(--muted);">يقبل الملفات من الأجهزة الموثوقة بدون تأكيد</div>
+              </div>
+              <input type="checkbox" id="autoAccept" style="width:20px; height:20px; accent-color:var(--primary);" />
+            </div>
+            <div class="history-item">
+              <div>
+                <strong>تشفير النقل (TLS محلي)</strong>
+                <div style="font-size:12px; color:var(--muted);">حماية كاملة للملفات أثناء النقل عبر الواي فاي</div>
+              </div>
+              <span class="status-ok">مفعّل</span>
+            </div>
+            <div class="history-item">
+              <div>
+                <strong>سرعة النقل القصوى</strong>
+                <div style="font-size:12px; color:var(--muted);">باستخدام بروتوكول Wi-Fi Direct / LAN</div>
+              </div>
+              <span class="status-in">حتى 65 MB/s</span>
+            </div>
+            <div class="history-item" style="flex-direction:column; align-items:stretch;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                  <strong>🔒 غرفة خاصة بكلمة سر</strong>
+                  <div style="font-size:12px; color:var(--muted);">لن يتمكن أحد من الاتصال إلا بإدخال كلمة السر</div>
+                </div>
+                <input type="checkbox" id="privateRoomToggle" style="width:20px; height:20px; accent-color:var(--primary);" />
+              </div>
+              <div id="roomPasswordWrap" style="display:none; gap:8px; margin-top:8px;">
+                <input type="password" id="roomPasswordInput" placeholder="اكتب كلمة سر الغرفة..." style="flex:1; padding:8px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-family:inherit;" />
+                <button class="btn btn-primary" id="saveRoomPasswordBtn" style="padding:8px 14px;">حفظ</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORY PANEL -->
+    <section class="panel" id="panel-history">
+      <div class="card">
+        <div class="card-title">
+          <span>سجل النقل</span>
+          <button class="btn btn-danger" id="clearHistoryBtn" style="padding:5px 12px; font-size:12px;">مسح السجل</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Incoming File Modal -->
+  <div class="modal-backdrop" id="incomingModal">
+    <div class="modal">
+      <div style="font-size:44px; margin-bottom:8px;">📥</div>
+      <h3 style="margin-bottom:6px;">طلب استقبال ملف</h3>
+      <p style="font-size:13.5px; color:var(--muted); margin-bottom:14px;">
+        يريد <strong id="incomingSender" style="color:var(--text);">Galaxy S24</strong> إرسال:
+      </p>
+      <div class="file-item" style="margin-bottom:18px; justify-content:center;">
+        <span style="font-size:20px;">🎬</span>
+        <div>
+          <div class="file-name" id="incomingFileName">عرض_المشروع.mp4</div>
+          <div class="file-size" id="incomingFileSize">48.6 MB</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-success" id="acceptIncomingBtn" style="flex:1; justify-content:center;">قبول وحفظ</button>
+        <button class="btn btn-danger" id="rejectIncomingBtn" style="flex:1; justify-content:center;">رفض</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">تم بنجاح!</div>
+
+  <script>
+    const devices = [
+      { id: 'd1', name: 'لابتوب أحمد', type: 'Windows PC', icon: '💻', ip: '192.168.1.14' },
+      { id: 'd2', name: 'Galaxy S24', type: 'Android', icon: '📱', ip: '192.168.1.22' },
+      { id: 'd3', name: 'iPhone 15', type: 'iOS', icon: '📲', ip: '192.168.1.31' }
+    ];
+
+    const sampleApps = [
+      { name: 'WhatsApp Messenger', pkg: 'com.whatsapp', size: 68.4, ver: 'v2.26.1', icon: '💬', bg: 'rgba(16,185,129,0.2)' },
+      { name: 'Telegram', pkg: 'org.telegram.messenger', size: 42.1, ver: 'v11.4', icon: '✈️', bg: 'rgba(59,130,246,0.2)' },
+      { name: 'VLC Media Player', pkg: 'org.videolan.vlc', size: 35.8, ver: 'v3.5.4', icon: '🎬', bg: 'rgba(245,158,11,0.2)' },
+      { name: 'CapCut Editor', pkg: 'com.lemon.lvoverseas', size: 112.5, ver: 'v13.0', icon: '✂️', bg: 'rgba(168,85,247,0.2)' },
+      { name: 'PDF Reader Pro', pkg: 'com.pdf.reader', size: 18.2, ver: 'v4.2', icon: '📄', bg: 'rgba(239,68,68,0.2)' },
+      { name: 'Files Manager', pkg: 'com.files.fast', size: 14.6, ver: 'v2.8', icon: '🗂️', bg: 'rgba(6,182,212,0.2)' }
+    ];
+
+    let selectedDeviceId = 'd1';
+    let queue = [];
+    let history = [
+      { name: 'صورة_المنتج.png', size: '3.4 MB', dir: 'sent', peer: 'لابتوب أحمد', time: 'منذ 10 دقائق' },
+      { name: 'Telegram_v11.4.apk', size: '42.1 MB', dir: 'received', peer: 'Galaxy S24', time: 'منذ ساعة' }
+    ];
+
+    const toast = (msg) => {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2400);
+    };
+
+    const formatSize = (bytes) => {
+      if (typeof bytes === 'string') return bytes;
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    };
+
+    const fileIcon = (name) => {
+      const ext = name.split('.').pop().toLowerCase();
+      if (['jpg','jpeg','png','webp','gif'].includes(ext)) return '🖼️';
+      if (['mp4','mkv','mov','avi'].includes(ext)) return '🎬';
+      if (['mp3','wav','m4a'].includes(ext)) return '🎵';
+      if (ext === 'apk') return '📦';
+      if (ext === 'pdf') return '📕';
+      if (['zip','rar','7z'].includes(ext)) return '🗜️';
+      return '📄';
+    };
+
+    // Tabs
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // Rename device
+    const myNameEl = document.getElementById('myDeviceName');
+    const savedName = localStorage.getItem('saree_device_name');
+    if (savedName) myNameEl.textContent = savedName;
+    document.getElementById('renameDeviceBtn').addEventListener('click', () => {
+      const name = prompt('اكتب اسم جهازك اللي هيظهر على الشبكة:', myNameEl.textContent);
+      if (name && name.trim()) {
+        myNameEl.textContent = name.trim();
+        localStorage.setItem('saree_device_name', name.trim());
+        toast('تم تحديث اسم الجهاز');
+      }
+    });
+
+    // Render devices
+    function renderDevices() {
+      const list = document.getElementById('devicesList');
+      list.innerHTML = devices.map(d => `
+        <div class="device-card ${d.id === selectedDeviceId ? 'selected' : ''}" data-id="${d.id}">
+          <div style="font-size:22px;">${d.icon}</div>
+          <div style="min-width:0;">
+            <div style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.name}</div>
+            <div style="font-size:11px; color:var(--muted);">${d.type}</div>
+          </div>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.device-card, .device-node').forEach(el => {
+        el.addEventListener('click', () => {
+          selectedDeviceId = el.dataset.id;
+          document.querySelectorAll('.device-node').forEach(n => n.classList.toggle('selected', n.dataset.id === selectedDeviceId));
+          renderDevices();
+        });
+      });
+    }
+
+    // Render apps
+    function renderApps() {
+      const grid = document.getElementById('appsGrid');
+      grid.innerHTML = sampleApps.map((app, i) => `
+        <div class="app-card">
+          <div class="app-top">
+            <div class="app-ico" style="background:${app.bg};">${app.icon}</div>
+            <div style="min-width:0;">
+              <div style="font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${app.name}</div>
+              <div style="font-size:11.5px; color:var(--muted);">${app.ver} • ${app.size} MB</div>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="sendApp(${i})" style="width:100%; justify-content:center; padding:7px 12px; font-size:12.5px;">⚡ إرسال التطبيق</button>
+        </div>
+      `).join('');
+    }
+
+    window.sendApp = (idx) => {
+      const app = sampleApps[idx];
+      queue.push({ name: `${app.name.replace(/\s+/g,'_')}_${app.ver}.apk`, size: app.size * 1024 * 1024 });
+      renderQueue();
+      document.querySelector('.tab[data-tab="send"]').click();
+      toast(`تمت إضافة ${app.name} لقائمة الإرسال`);
+    };
+
+    // Queue
+    function renderQueue() {
+      document.getElementById('queueCount').textContent = `${queue.length} ملف`;
+      const el = document.getElementById('fileQueue');
+      if (!queue.length) {
+        el.innerHTML = '';
+        return;
+      }
+      el.innerHTML = queue.map((f, idx) => `
+        <div class="file-item">
+          <div class="file-meta">
+            <div class="file-ico">${fileIcon(f.name)}</div>
+            <div style="min-width:0;">
+              <div class="file-name">${f.name}</div>
+              <div class="file-size">${formatSize(f.size)}</div>
+            </div>
+          </div>
+          <button class="btn btn-danger" style="padding:4px 9px; font-size:12px;" onclick="removeFile(${idx})">✕</button>
+        </div>
+      `).join('');
+    }
+
+    window.removeFile = (idx) => {
+      queue.splice(idx, 1);
+      renderQueue();
+    };
+
+    // Dropzone
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      [...e.target.files].forEach(f => queue.push({ name: f.name, size: f.size }));
+      renderQueue();
+      fileInput.value = '';
+    });
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      [...e.dataTransfer.files].forEach(f => queue.push({ name: f.name, size: f.size }));
+      renderQueue();
+    });
+
+    document.getElementById('addSampleBtn').addEventListener('click', () => {
+      queue.push(
+        { name: 'تقرير_المشروع.pdf', size: 8.2 * 1024 * 1024 },
+        { name: 'صور_الرحلة.zip', size: 64.5 * 1024 * 1024 }
+      );
+      renderQueue();
+    });
+
+    document.getElementById('clearQueueBtn').addEventListener('click', () => {
+      queue = [];
+      renderQueue();
+    });
+
+    document.getElementById('scanBtn').addEventListener('click', () => {
+      toast('تم تحديث الأجهزة القريبة على الشبكة');
+    });
+
+    // Send Simulation
+    let sending = false;
+    document.getElementById('startSendBtn').addEventListener('click', () => {
+      if (sending) return;
+      if (!queue.length) {
+        toast('اختار ملف واحد على الأقل الأول!');
+        return;
+      }
+      const peer = devices.find(d => d.id === selectedDeviceId) || devices[0];
+      const box = document.getElementById('progressBox');
+      const fill = document.getElementById('progressFill');
+      const pctEl = document.getElementById('progressPct');
+      const labelEl = document.getElementById('progressLabel');
+      const speedEl = document.getElementById('progressSpeed');
+      const etaEl = document.getElementById('progressEta');
+
+      sending = true;
+      box.classList.add('show');
+      labelEl.textContent = `جاري الإرسال إلى ${peer.name}...`;
+      let pct = 0;
+
+      const timer = setInterval(() => {
+        const step = Math.floor(Math.random() * 14) + 8;
+        pct = Math.min(100, pct + step);
+        const speed = (38 + Math.random() * 24).toFixed(1);
+        const eta = pct >= 100 ? 'اكتمل' : `${Math.max(1, Math.ceil((100 - pct) / 22))} ث`;
+
+        fill.style.width = pct + '%';
+        pctEl.textContent = pct + '%';
+        speedEl.textContent = `${speed} MB/s`;
+        etaEl.textContent = `المتبقي: ${eta}`;
+
+        if (pct >= 100) {
+          clearInterval(timer);
+          sending = false;
+          queue.forEach(f => {
+            history.unshift({ name: f.name, size: formatSize(f.size), dir: 'sent', peer: peer.name, time: 'الآن' });
+          });
+          queue = [];
+          renderQueue();
+          renderHistory();
+          toast(`تم إرسال الملفات بنجاح إلى ${peer.name} ⚡`);
+          setTimeout(() => box.classList.remove('show'), 1800);
+        }
+      }, 180);
+    });
+
+    // History
+    function renderHistory() {
+      const el = document.getElementById('historyList');
+      if (!history.length) {
+        el.innerHTML = `<div style="text-align:center; color:var(--muted); padding:24px;">لا توجد عمليات نقل بعد</div>`;
+        return;
+      }
+      el.innerHTML = history.map(h => `
+        <div class="history-item">
+          <div class="file-meta">
+            <div class="file-ico">${fileIcon(h.name)}</div>
+            <div>
+              <div class="file-name">${h.name}</div>
+              <div class="file-size">${h.size} • ${h.dir === 'sent' ? 'إلى' : 'من'} ${h.peer} • ${h.time}</div>
+            </div>
+          </div>
+          <span class="${h.dir === 'sent' ? 'status-ok' : 'status-in'}">${h.dir === 'sent' ? 'تم الإرسال' : 'تم الاستقبال'}</span>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+      history = [];
+      renderHistory();
+      toast('تم مسح السجل');
+    });
+
+    // Receive / Room Code
+    document.getElementById('newCodeBtn').addEventListener('click', () => {
+      const a = Math.floor(100 + Math.random() * 900);
+      const b = Math.floor(100 + Math.random() * 900);
+      document.getElementById('roomCode').textContent = `${a}-${b}`;
+      toast('تم إنشاء كود ربط جديد');
+    });
+
+    const modal = document.getElementById('incomingModal');
+    document.getElementById('simulateIncomingBtn').addEventListener('click', () => {
+      modal.classList.add('show');
+    });
+    document.getElementById('rejectIncomingBtn').addEventListener('click', () => {
+      modal.classList.remove('show');
+      toast('تم رفض الملف');
+    });
+    document.getElementById('acceptIncomingBtn').addEventListener('click', () => {
+      modal.classList.remove('show');
+      history.unshift({ name: 'عرض_المشروع.mp4', size: '48.6 MB', dir: 'received', peer: 'Galaxy S24', time: 'الآن' });
+      renderHistory();
+      toast('تم قبول وحفظ الملف بنجاح! 📥');
+    });
+
+    // Theme Toggle
+    const themeBtn = document.getElementById('themeToggleBtn');
+    const savedTheme = localStorage.getItem('saree_theme');
+    if (savedTheme === 'light') {
+      document.body.classList.add('light');
+      themeBtn.textContent = '🌙 داكن';
+    }
+    themeBtn.addEventListener('click', () => {
+      const isLight = document.body.classList.toggle('light');
+      themeBtn.textContent = isLight ? '🌙 داكن' : '☀️ فاتح';
+      localStorage.setItem('saree_theme', isLight ? 'light' : 'dark');
+    });
+
+    // Private Room Password
+    const privateToggle = document.getElementById('privateRoomToggle');
+    const roomPwdWrap = document.getElementById('roomPasswordWrap');
+    const roomPwdInput = document.getElementById('roomPasswordInput');
+    privateToggle.addEventListener('change', () => {
+      roomPwdWrap.style.display = privateToggle.checked ? 'flex' : 'none';
+      if (!privateToggle.checked) {
+        localStorage.removeItem('saree_room_pwd');
+        toast('تم فتح الغرفة بدون كلمة سر');
+      }
+    });
+    document.getElementById('saveRoomPasswordBtn').addEventListener('click', () => {
+      const pwd = roomPwdInput.value.trim();
+      if (!pwd) {
+        toast('اكتب كلمة سر الأول!');
+        return;
+      }
+      localStorage.setItem('saree_room_pwd', pwd);
+      toast('🔒 تم تأمين الغرفة بكلمة سر بنجاح');
+    });
+
+    // Init
+    renderDevices();
+    renderApps();
+    renderHistory();
+  </script>
+</body>
+</html>
