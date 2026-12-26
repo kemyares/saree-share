@@ -520,6 +520,7 @@ class _HomePageState extends State<HomePage>
     }
 
     final totalBytes = await file.length();
+    final digest = await sha256.bind(file.openRead()).first;
     final url = Uri.parse('${_targetIpController.text.trim()}/upload');
     final client = HttpClient();
 
@@ -529,6 +530,7 @@ class _HomePageState extends State<HomePage>
       req.headers.set('x-file-name', Uri.encodeComponent(displayName));
       req.headers.set('x-sender-name', Uri.encodeComponent(_deviceName));
       req.headers.set('x-file-size', totalBytes.toString());
+      req.headers.set('x-sha256', digest.toString());
       if (_roomPassword.isNotEmpty) {
         req.headers.set('x-room-password', _roomPassword);
       }
