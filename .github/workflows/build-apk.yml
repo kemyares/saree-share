@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -42,3 +44,12 @@ jobs:
           name: saree-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: سريع | Saree' (Latest APK)
+          body: أحدث نسخة APK مبنية تلقائياً من فرع `main`.
+          files: build/app/outputs/flutter-apk/app-release.apk
+          make_latest: true

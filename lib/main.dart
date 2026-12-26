@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -105,20 +107,24 @@ class InstalledApp {
   final String packageName;
   final String apkPath;
   final int sizeBytes;
+  final Uint8List? iconBytes;
 
   InstalledApp({
     required this.name,
     required this.packageName,
     required this.apkPath,
     required this.sizeBytes,
+    this.iconBytes,
   });
 
   factory InstalledApp.fromMap(Map<dynamic, dynamic> map) {
+    final rawIcon = map['iconBytes'];
     return InstalledApp(
       name: map['name']?.toString() ?? 'تطبيق',
       packageName: map['packageName']?.toString() ?? '',
       apkPath: map['apkPath']?.toString() ?? '',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
+      iconBytes: rawIcon is Uint8List ? rawIcon : null,
     );
   }
 
@@ -1030,17 +1036,27 @@ class _HomePageState extends State<HomePage>
                         child: ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 6),
-                          leading: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981)
-                                  .withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(Icons.android_rounded,
-                                color: Color(0xFF10B981)),
-                          ),
+                          leading: app.iconBytes != null
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.memory(
+                                    app.iconBytes!,
+                                    width: 44,
+                                    height: 44,
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981)
+                                        .withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(Icons.android_rounded,
+                                      color: Color(0xFF10B981)),
+                                ),
                           title: Text(app.name,
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold)),
@@ -1131,6 +1147,19 @@ class _HomePageState extends State<HomePage>
                         ),
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: QrImageView(
+                    data: '$_localIp|$_roomCode',
+                    version: QrVersions.auto,
+                    size: 148,
                   ),
                 ),
                 const SizedBox(height: 12),
