@@ -282,6 +282,9 @@ class _HomePageState extends State<HomePage>
   final List<QueuedFile> _queue = [];
   final List<TransferRecord> _history = [];
 
+  bool _checkingSharedFiles = false;
+  bool _sharedFilesCheckQueued = false;
+
   bool _isSending = false;
   double _sendProgress = 0;
   String _sendStatus = '';
@@ -310,12 +313,20 @@ class _HomePageState extends State<HomePage>
     _loadSettings();
     _detectLocalIp();
     _loadInstalledApps();
+    // Files shared while the app is already running: Kotlin notifies us
+    // when the background copy finishes, so they appear without a restart.
+    _apkChannel.setMethodCallHandler((call) async {
+      if (call.method == 'sharedFilesReady') {
+        await _checkSharedFiles();
+      }
+    });
     _checkSharedFiles();
     _startUdpDiscovery();
   }
 
   @override
   void dispose() {
+    _apkChannel.setMethodCallHandler(null);
     _udpTimer?.cancel();
     _udpSocket?.close();
     _radarCtrl.dispose();
@@ -536,10 +547,19 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _checkSharedFiles() async {
+    // Serialize checks: a notification arriving mid-check queues one more
+    // pass instead of racing, and getSharedFiles drains natively, so no
+    // file can be added twice.
+    if (_checkingSharedFiles) {
+      _sharedFilesCheckQueued = true;
+      return;
+    }
+    _checkingSharedFiles = true;
     try {
       final List<dynamic> result =
           await _apkChannel.invokeMethod('getSharedFiles');
       if (result.isEmpty || !mounted) return;
+      var added = 0;
       setState(() {
         for (final item in result) {
           if (item is Map) {
@@ -552,13 +572,23 @@ class _HomePageState extends State<HomePage>
                 path: path,
                 sizeBytes: sizeBytes,
               ));
+              added++;
             }
           }
         }
-        _tabIndex = 0;
+        if (added > 0) _tabIndex = 0;
       });
-      _showToast('تمت إضافة ${result.length} ملف مشارك لقائمة الإرسال');
-    } catch (_) {}
+      if (added > 0) {
+        _showToast('تمت إضافة $added ملف مشارك لقائمة الإرسال');
+      }
+    } catch (_) {
+    } finally {
+      _checkingSharedFiles = false;
+      if (_sharedFilesCheckQueued) {
+        _sharedFilesCheckQueued = false;
+        _checkSharedFiles();
+      }
+    }
   }
 
   void _showToast(String msg, {bool isError = false}) {
