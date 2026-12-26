@@ -581,6 +581,7 @@ class _HomePageState extends State<HomePage>
 
     setState(() {
       _isSending = true;
+      _cancelSend = false;
       _sendProgress = 0;
       _sendStatus = 'جاري تجهيز الإرسال...';
       _sendSpeed = '';
@@ -588,9 +589,16 @@ class _HomePageState extends State<HomePage>
     });
 
     for (final item in List<QueuedFile>.from(_queue)) {
+      if (_cancelSend) break;
       setState(() => _sendStatus = 'جاري إرسال ${item.name}...');
       final ok = await _sendFileRawStream(item.path, item.name, item.sizeLabel);
       if (ok) {
+        if (item.path.contains('/cache/')) {
+          try {
+            final f = File(item.path);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+        }
         setState(() => _queue.remove(item));
       }
     }
@@ -1228,7 +1236,17 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
                         ),
                       ),
                     ),
-                    if (_queue.isNotEmpty) ...[
+                    if (_isSending) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => setState(() => _cancelSend = true),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFEF4444),
+                        ),
+                        icon: const Icon(Icons.close, size: 18),
+                        label: const Text('إلغاء'),
+                      ),
+                    ] else if (_queue.isNotEmpty) ...[
                       const SizedBox(width: 8),
                       OutlinedButton(
                         onPressed: () => setState(() => _queue.clear()),
