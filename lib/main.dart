@@ -236,6 +236,7 @@ class _HomePageState extends State<HomePage>
     _loadSettings();
     _detectLocalIp();
     _loadInstalledApps();
+    _checkSharedFiles();
   }
 
   @override
@@ -292,9 +293,10 @@ class _HomePageState extends State<HomePage>
       );
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
-          if (!addr.isLoopback && addr.address.startsWith('192.168.') ||
-              addr.address.startsWith('10.') ||
-              addr.address.startsWith('172.')) {
+          if (!addr.isLoopback &&
+              (addr.address.startsWith('192.168.') ||
+                  addr.address.startsWith('10.') ||
+                  addr.address.startsWith('172.'))) {
             if (mounted) {
               setState(() => _localIp = 'http://${addr.address}:8080');
             }
@@ -308,6 +310,32 @@ class _HomePageState extends State<HomePage>
               _localIp = 'http://${interfaces.first.addresses.first.address}:8080');
         }
       }
+    } catch (_) {}
+  }
+
+  Future<void> _checkSharedFiles() async {
+    try {
+      final List<dynamic> result =
+          await _apkChannel.invokeMethod('getSharedFiles');
+      if (result.isEmpty || !mounted) return;
+      setState(() {
+        for (final item in result) {
+          if (item is Map) {
+            final name = item['name']?.toString() ?? 'file';
+            final path = item['path']?.toString() ?? '';
+            final sizeBytes = (item['sizeBytes'] as num?)?.toInt() ?? 0;
+            if (path.isNotEmpty) {
+              _queue.add(QueuedFile(
+                name: name,
+                path: path,
+                sizeBytes: sizeBytes,
+              ));
+            }
+          }
+        }
+        _tabIndex = 0;
+      });
+      _showToast('تمت إضافة ${result.length} ملف مشارك لقائمة الإرسال');
     } catch (_) {}
   }
 
