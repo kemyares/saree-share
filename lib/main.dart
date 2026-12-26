@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -168,6 +169,7 @@ class TransferRecord {
   final bool isSent;
   final String peer;
   final String timeLabel;
+  final String filePath;
 
   TransferRecord({
     required this.name,
@@ -175,6 +177,7 @@ class TransferRecord {
     required this.isSent,
     required this.peer,
     required this.timeLabel,
+    this.filePath = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -183,6 +186,7 @@ class TransferRecord {
         'isSent': isSent,
         'peer': peer,
         'timeLabel': timeLabel,
+        'filePath': filePath,
       };
 
   factory TransferRecord.fromJson(Map<String, dynamic> json) => TransferRecord(
@@ -191,6 +195,7 @@ class TransferRecord {
         isSent: json['isSent'] == true,
         peer: json['peer']?.toString() ?? '',
         timeLabel: json['timeLabel']?.toString() ?? '',
+        filePath: json['filePath']?.toString() ?? '',
       );
 }
 
@@ -668,6 +673,7 @@ class _HomePageState extends State<HomePage>
               isSent: true,
               peer: _targetIpController.text.trim(),
               timeLabel: 'الآن',
+              filePath: path,
             ),
           );
         });
@@ -692,12 +698,24 @@ class _HomePageState extends State<HomePage>
 
   Future<Directory> _resolveDownloadDirectory() async {
     if (Platform.isAndroid) {
-      final downloads = Directory('/storage/emulated/0/Download');
-      if (await downloads.exists()) {
+      final downloads = Directory('/storage/emulated/0/Download/SareeShare');
+      try {
+        if (!await downloads.exists()) {
+          await downloads.create(recursive: true);
+        }
         return downloads;
+      } catch (_) {}
+      final fallback = Directory('/storage/emulated/0/Download');
+      if (await fallback.exists()) {
+        return fallback;
       }
     }
-    return getApplicationDocumentsDirectory();
+    final docs = await getApplicationDocumentsDirectory();
+    final folder = Directory('${docs.path}/SareeShare');
+    if (!await folder.exists()) {
+      await folder.create(recursive: true);
+    }
+    return folder;
   }
 
   Future<bool> _askIncomingApproval(
@@ -828,6 +846,7 @@ class _HomePageState extends State<HomePage>
                   isSent: false,
                   peer: sender,
                   timeLabel: 'الآن',
+                  filePath: outFile.path,
                 ),
               );
             });
@@ -1676,6 +1695,9 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
+                        onTap: h.filePath.isEmpty
+                            ? null
+                            : () => OpenFilex.open(h.filePath),
                         leading: CircleAvatar(
                           backgroundColor: (h.isSent
                                   ? const Color(0xFF10B981)
