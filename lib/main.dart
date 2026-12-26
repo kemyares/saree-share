@@ -861,6 +861,27 @@ class _HomePageState extends State<HomePage>
             await _saveSettings();
             _showToast('📥 تم حفظ $fileName في Downloads');
           }
+        } else if (req.method == 'POST' && req.uri.path == '/text') {
+          if (_privateRoom &&
+              _roomPassword.isNotEmpty &&
+              req.headers.value('x-room-password') != _roomPassword) {
+            req.response
+              ..statusCode = HttpStatus.unauthorized
+              ..write('Invalid room password')
+              ..close();
+            _showToast('تم رفض نص بكلمة سر خاطئة', isError: true);
+            return;
+          }
+          final body = await utf8.decoder.bind(req).join();
+          final sender = Uri.decodeComponent(
+              req.headers.value('x-sender-name') ?? 'جهاز قريب');
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..write('OK')
+            ..close();
+          if (mounted) {
+            _showReceivedTextDialog(sender, body);
+          }
         } else if (req.method == 'GET' && req.uri.path == '/info') {
           req.response.headers.contentType = ContentType.json;
           req.response.write(jsonEncode({
@@ -893,6 +914,100 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
     } catch (e) {
       _showToast('تعذّر تشغيل السيرفر: $e', isError: true);
     }
+  }
+
+  String get _queueTotalSizeLabel {
+    final total = _queue.fold<int>(0, (sum, f) => sum + f.sizeBytes);
+    if (total < 1024) return '$total B';
+    if (total < 1024 * 1024) {
+      return '${(total / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(total / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  void _showReceivedTextDialog(String sender, String text) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('📋 نص / رابط من $sender'),
+        content: SelectableText(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: text));
+              Navigator.pop(ctx);
+              _showToast('تم نسخ النص بنجاح');
+            },
+            icon: const Icon(Icons.copy, size: 18),
+            label: const Text('نسخ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _sendTextDialog() {
+    final ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('📝 إرسال نص أو رابط سريع'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            hintText: 'اكتب رسالة أو الصق رابطاً هنا...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (data?.text != null) {
+                ctrl.text = data!.text!;
+              }
+            },
+            child: const Text('لصق'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              final text = ctrl.text.trim();
+              if (text.isEmpty) return;
+              Navigator.pop(ctx);
+              final target = _targetIpController.text.trim();
+              final client = HttpClient();
+              try {
+                final req = await client.postUrl(Uri.parse('$target/text'));
+                req.headers.set('content-type', 'text/plain; charset=utf-8');
+                req.headers.set('x-sender-name', Uri.encodeComponent(_deviceName));
+                if (_roomPassword.isNotEmpty) {
+                  req.headers.set('x-room-password', _roomPassword);
+                }
+                req.add(utf8.encode(text));
+                final resp = await req.close();
+                await resp.drain<void>();
+                if (resp.statusCode == 200) {
+                  _showToast('تم إرسال النص بنجاح ⚡');
+                } else {
+                  _showToast('فشل إرسال النص (${resp.statusCode})', isError: true);
+                }
+              } catch (_) {
+                _showToast('تعذّر إرسال النص للجهاز المستقبِل', isError: true);
+              } finally {
+                client.close(force: true);
+              }
+            },
+            icon: const Icon(Icons.send, size: 18),
+            label: const Text('إرسال'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _renameDeviceDialog() {
@@ -1159,13 +1274,26 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
                       style:
                           TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                     ),
-                    Text(
-                      '${_queue.length} ملف',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF3B82F6),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _sendTextDialog,
+                          icon: const Icon(Icons.text_snippet_outlined, size: 16),
+                          label: const Text('نص / رابط',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                        Text(
+                          _queue.isEmpty
+                              ? '0 ملف'
+                              : '${_queue.length} ملف • $_queueTotalSizeLabel',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF3B82F6),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
