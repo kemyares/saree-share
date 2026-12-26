@@ -35,8 +35,79 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      # In-place updates need (1) a versionCode that always increases and
+      # (2) the SAME signing key for every build. Without signing secrets the
+      # APK falls back to a fresh debug key generated on each CI runner, so
+      # Android refuses to install it over the previous version.
+      # One-time setup: add these repository secrets under
+      # Settings -> Secrets and variables -> Actions:
+      #   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+      # Never commit the keystore or passwords to the repository.
+      - name: Configure release signing (if secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::Signing secrets are not set (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). This APK will be debug-signed with a throwaway key and will NOT install as an update over the previous version; users would have to uninstall first. Add the four secrets to enable in-place updates."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/saree-release.keystore"
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=$RUNNER_TEMP/saree-release.keystore
+          storeType=PKCS12
+          EOF
+          python3 - <<'PY'
+          import pathlib, sys
+          p = pathlib.Path("android/app/build.gradle.kts")
+          if not p.exists():
+              sys.exit("::error::android/app/build.gradle.kts not found; cannot configure release signing.")
+          s = p.read_text()
+          if 'signingConfigs.getByName("debug")' not in s:
+              sys.exit("::error::Expected debug signingConfig line not found in build.gradle.kts; template may have changed, refusing to build a wrongly-signed APK.")
+          header = (
+              "import java.io.FileInputStream\n"
+              "import java.util.Properties\n\n"
+              "val keystoreProperties = Properties()\n"
+              "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
+              "if (keystorePropertiesFile.exists()) {\n"
+              "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+              "}\n\n"
+          )
+          signing = (
+              "    signingConfigs {\n"
+              "        create(\"release\") {\n"
+              "            keyAlias = keystoreProperties[\"keyAlias\"] as String\n"
+              "            keyPassword = keystoreProperties[\"keyPassword\"] as String\n"
+              "            storeFile = file(keystoreProperties[\"storeFile\"] as String)\n"
+              "            storePassword = keystoreProperties[\"storePassword\"] as String\n"
+              "            storeType = (keystoreProperties[\"storeType\"] as String?) ?: \"PKCS12\"\n"
+              "        }\n"
+              "    }\n\n"
+          )
+          if "    buildTypes {" not in s:
+              sys.exit("::error::buildTypes block not found in build.gradle.kts; cannot configure release signing.")
+          s = header + s
+          s = s.replace("    buildTypes {", signing + "    buildTypes {", 1)
+          s = s.replace(
+              'signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = signingConfigs.getByName("release")',
+              1,
+          )
+          p.write_text(s)
+          print("Release signing configured from key.properties.")
+          PY
+
       - name: Build Release APK
-        run: flutter build apk --release
+        # versionCode must increase on every build or Android will not treat
+        # the APK as an update. github.run_number always grows; the +1000
+        # offset keeps it above the old fixed versionCode (1).
+        run: flutter build apk --release --build-number=$((1000 + ${{ github.run_number }}))
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
