@@ -1,12 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   runApp(const SareeApp());
@@ -22,11 +23,25 @@ class SareeApp extends StatefulWidget {
 class _SareeAppState extends State<SareeApp> {
   ThemeMode _themeMode = ThemeMode.dark;
 
-  void _toggleTheme() {
-    setState(() {
-      _themeMode =
-          _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    final isLight = prefs.getBool('saree_light_theme') ?? false;
+    if (mounted) {
+      setState(() => _themeMode = isLight ? ThemeMode.light : ThemeMode.dark);
+    }
+  }
+
+  Future<void> _toggleTheme() async {
+    final nextLight = _themeMode == ThemeMode.dark;
+    setState(() => _themeMode = nextLight ? ThemeMode.light : ThemeMode.dark);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('saree_light_theme', nextLight);
   }
 
   @override
@@ -141,6 +156,22 @@ class TransferRecord {
     required this.peer,
     required this.timeLabel,
   });
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'sizeLabel': sizeLabel,
+        'isSent': isSent,
+        'peer': peer,
+        'timeLabel': timeLabel,
+      };
+
+  factory TransferRecord.fromJson(Map<String, dynamic> json) => TransferRecord(
+        name: json['name']?.toString() ?? '',
+        sizeLabel: json['sizeLabel']?.toString() ?? '',
+        isSent: json['isSent'] == true,
+        peer: json['peer']?.toString() ?? '',
+        timeLabel: json['timeLabel']?.toString() ?? '',
+      );
 }
 
 class HomePage extends StatefulWidget {
@@ -164,11 +195,13 @@ class _HomePageState extends State<HomePage>
   int _tabIndex = 0;
   String _deviceName = 'جهازي';
   String _roomCode = '482-915';
+  String _localIp = 'غير متصل بـ Wi-Fi';
   bool _privateRoom = false;
   bool _autoAccept = false;
   String _roomPassword = '';
 
   List<InstalledApp> _apps = [];
+  String _appQuery = '';
   bool _loadingApps = false;
   final List<QueuedFile> _queue = [];
   final List<TransferRecord> _history = [];
@@ -176,6 +209,8 @@ class _HomePageState extends State<HomePage>
   bool _isSending = false;
   double _sendProgress = 0;
   String _sendStatus = '';
+  String _sendSpeed = '';
+  String _sendEta = '';
 
   HttpServer? _server;
   bool _serverRunning = false;
@@ -192,6 +227,8 @@ class _HomePageState extends State<HomePage>
       vsync: this,
       duration: const Duration(seconds: 3),
     )..repeat();
+    _loadSettings();
+    _detectLocalIp();
     _loadInstalledApps();
   }
 
@@ -202,6 +239,70 @@ class _HomePageState extends State<HomePage>
     _targetIpController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedHistory = prefs.getString('saree_history');
+    List<TransferRecord> loaded = [];
+    if (savedHistory != null) {
+      try {
+        final list = jsonDecode(savedHistory) as List<dynamic>;
+        loaded = list
+            .map((e) => TransferRecord.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _deviceName = prefs.getString('saree_device_name') ?? 'جهازي';
+      _privateRoom = prefs.getBool('saree_private_room') ?? false;
+      _autoAccept = prefs.getBool('saree_auto_accept') ?? false;
+      _roomPassword = prefs.getString('saree_room_password') ?? '';
+      _passwordController.text = _roomPassword;
+      _history
+        ..clear()
+        ..addAll(loaded);
+    });
+  }
+
+  Future<void> _saveSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saree_device_name', _deviceName);
+    await prefs.setBool('saree_private_room', _privateRoom);
+    await prefs.setBool('saree_auto_accept', _autoAccept);
+    await prefs.setString('saree_room_password', _roomPassword);
+    await prefs.setString(
+      'saree_history',
+      jsonEncode(_history.take(100).map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> _detectLocalIp() async {
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          if (!addr.isLoopback && addr.address.startsWith('192.168.') ||
+              addr.address.startsWith('10.') ||
+              addr.address.startsWith('172.')) {
+            if (mounted) {
+              setState(() => _localIp = 'http://${addr.address}:8080');
+            }
+            return;
+          }
+        }
+      }
+      if (interfaces.isNotEmpty && interfaces.first.addresses.isNotEmpty) {
+        if (mounted) {
+          setState(() =>
+              _localIp = 'http://${interfaces.first.addresses.first.address}:8080');
+        }
+      }
+    } catch (_) {}
   }
 
   void _showToast(String msg, {bool isError = false}) {
@@ -222,9 +323,11 @@ class _HomePageState extends State<HomePage>
     try {
       final List<dynamic> result =
           await _apkChannel.invokeMethod('getInstalledApps');
-      setState(() {
-        _apps = result.map((e) => InstalledApp.fromMap(e)).toList();
-      });
+      if (mounted) {
+        setState(() {
+          _apps = result.map((e) => InstalledApp.fromMap(e)).toList();
+        });
+      }
     } on PlatformException catch (e) {
       _showToast('تعذّر قراءة التطبيقات: ${e.message}', isError: true);
     } finally {
@@ -265,33 +368,32 @@ class _HomePageState extends State<HomePage>
       _isSending = true;
       _sendProgress = 0;
       _sendStatus = 'جاري تجهيز الإرسال...';
+      _sendSpeed = '';
+      _sendEta = '';
     });
-
-    final total = _queue.length;
-    int sentCount = 0;
 
     for (final item in List<QueuedFile>.from(_queue)) {
-      setState(() {
-        _sendStatus = 'جاري إرسال ${item.name}...';
-      });
-      final ok = await _sendFilePath(item.path, item.name, item.sizeLabel);
+      setState(() => _sendStatus = 'جاري إرسال ${item.name}...');
+      final ok = await _sendFileRawStream(item.path, item.name, item.sizeLabel);
       if (ok) {
-        sentCount++;
-        _queue.remove(item);
+        setState(() => _queue.remove(item));
       }
-      setState(() {
-        _sendProgress = sentCount / total;
-      });
     }
 
-    setState(() {
-      _isSending = false;
-      _sendStatus = '';
-      _sendProgress = 0;
-    });
+    if (mounted) {
+      setState(() {
+        _isSending = false;
+        _sendStatus = '';
+        _sendSpeed = '';
+        _sendEta = '';
+        _sendProgress = 0;
+      });
+    }
   }
 
-  Future<bool> _sendFilePath(
+  /// Sends file as raw binary stream (no multipart framing overhead/corruption)
+  /// with live byte-by-byte progress, speed (MB/s), and ETA.
+  Future<bool> _sendFileRawStream(
       String path, String displayName, String sizeLabel) async {
     final file = File(path);
     if (!await file.exists()) {
@@ -299,18 +401,47 @@ class _HomePageState extends State<HomePage>
       return false;
     }
 
+    final totalBytes = await file.length();
     final url = Uri.parse('${_targetIpController.text.trim()}/upload');
-    try {
-      final request = http.MultipartRequest('POST', url)
-        ..headers['x-file-name'] = Uri.encodeComponent(displayName)
-        ..headers['x-sender-name'] = Uri.encodeComponent(_deviceName);
-      if (_roomPassword.isNotEmpty) {
-        request.headers['x-room-password'] = _roomPassword;
-      }
-      request.files.add(await http.MultipartFile.fromPath('file', path));
-      final streamed = await request.send();
+    final client = HttpClient();
 
-      if (streamed.statusCode == 200) {
+    try {
+      final req = await client.postUrl(url);
+      req.headers.set('content-type', 'application/octet-stream');
+      req.headers.set('x-file-name', Uri.encodeComponent(displayName));
+      req.headers.set('x-sender-name', Uri.encodeComponent(_deviceName));
+      req.headers.set('x-file-size', totalBytes.toString());
+      if (_roomPassword.isNotEmpty) {
+        req.headers.set('x-room-password', _roomPassword);
+      }
+      req.contentLength = totalBytes;
+
+      int sentBytes = 0;
+      final sw = Stopwatch()..start();
+
+      await for (final chunk in file.openRead()) {
+        req.add(chunk);
+        sentBytes += chunk.length;
+        final elapsedSec = max(sw.elapsedMilliseconds / 1000.0, 0.05);
+        final speedMb = (sentBytes / (1024 * 1024)) / elapsedSec;
+        final remainingBytes = max(totalBytes - sentBytes, 0);
+        final etaSec = speedMb > 0
+            ? (remainingBytes / (1024 * 1024)) / speedMb
+            : 0.0;
+
+        if (mounted) {
+          setState(() {
+            _sendProgress = totalBytes > 0 ? sentBytes / totalBytes : 1;
+            _sendSpeed = '${speedMb.toStringAsFixed(1)} MB/s';
+            _sendEta = 'المتبقي: ${etaSec.ceil()} ث';
+          });
+        }
+      }
+
+      final resp = await req.close();
+      await resp.drain<void>();
+
+      if (resp.statusCode == 200) {
         setState(() {
           _history.insert(
             0,
@@ -323,17 +454,63 @@ class _HomePageState extends State<HomePage>
             ),
           );
         });
+        await _saveSettings();
         _showToast('تم إرسال $displayName بنجاح ⚡');
         return true;
+      } else if (resp.statusCode == 403) {
+        _showToast('تم رفض الملف من الطرف الآخر', isError: true);
+        return false;
       } else {
-        _showToast('فشل الإرسال (${streamed.statusCode}) - تأكد من كلمة السر',
+        _showToast('فشل الإرسال (${resp.statusCode}) - تأكد من كلمة السر',
             isError: true);
         return false;
       }
     } catch (e) {
       _showToast('تعذّر الاتصال بالجهاز المستقبِل', isError: true);
       return false;
+    } finally {
+      client.close(force: true);
     }
+  }
+
+  Future<Directory> _resolveDownloadDirectory() async {
+    if (Platform.isAndroid) {
+      final downloads = Directory('/storage/emulated/0/Download');
+      if (await downloads.exists()) {
+        return downloads;
+      }
+    }
+    return getApplicationDocumentsDirectory();
+  }
+
+  Future<bool> _askIncomingApproval(
+      String sender, String fileName, String sizeLabel) async {
+    if (!mounted) return false;
+    final res = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('📥 طلب استقبال ملف'),
+        content: Text(
+          'يريد "$sender" إرسال:\n\n$fileName\nالحجم: $sizeLabel',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('رفض',
+                style: TextStyle(color: Color(0xFFEF4444))),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+            ),
+            child: const Text('قبول وحفظ'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
   }
 
   Future<void> _toggleReceiveServer() async {
@@ -347,13 +524,14 @@ class _HomePageState extends State<HomePage>
       return;
     }
 
+    await _detectLocalIp();
     try {
       final server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
       setState(() {
         _server = server;
         _serverRunning = true;
       });
-      _showToast('وضع الاستقبال جاهز على المنفذ 8080');
+      _showToast('وضع الاستقبال جاهز على $_localIp');
 
       server.listen((HttpRequest req) async {
         if (req.method == 'POST' && req.uri.path == '/upload') {
@@ -373,8 +551,26 @@ class _HomePageState extends State<HomePage>
           final fileName = Uri.decodeComponent(rawName);
           final sender = Uri.decodeComponent(
               req.headers.value('x-sender-name') ?? 'جهاز قريب');
+          final declaredSize =
+              int.tryParse(req.headers.value('x-file-size') ?? '') ?? 0;
+          final sizeLabel = declaredSize > 0
+              ? '${(declaredSize / (1024 * 1024)).toStringAsFixed(1)} MB'
+              : 'غير معروف';
 
-          final dir = await getApplicationDocumentsDirectory();
+          if (!_autoAccept) {
+            final approved =
+                await _askIncomingApproval(sender, fileName, sizeLabel);
+            if (!approved) {
+              req.response
+                ..statusCode = HttpStatus.forbidden
+                ..write('Rejected by user')
+                ..close();
+              _showToast('تم رفض $fileName');
+              return;
+            }
+          }
+
+          final dir = await _resolveDownloadDirectory();
           final outFile = File('${dir.path}/$fileName');
           final sink = outFile.openWrite();
           await sink.addStream(req);
@@ -402,7 +598,8 @@ class _HomePageState extends State<HomePage>
                 ),
               );
             });
-            _showToast('📥 تم استقبال وحفظ: $fileName');
+            await _saveSettings();
+            _showToast('📥 تم حفظ $fileName في Downloads');
           }
         } else {
           req.response
@@ -435,12 +632,13 @@ class _HomePageState extends State<HomePage>
             child: const Text('إلغاء'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               final val = ctrl.text.trim();
               if (val.isNotEmpty) {
                 setState(() => _deviceName = val);
+                await _saveSettings();
               }
-              Navigator.pop(ctx);
+              if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('حفظ'),
           ),
@@ -496,7 +694,7 @@ class _HomePageState extends State<HomePage>
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    'نقل ومشاركة الملفات والتطبيقات بسرعة',
+                    '$_deviceName • نقل الملفات والتطبيقات بسرعة',
                     style: TextStyle(
                       fontSize: 11,
                       color: widget.isDark
@@ -512,7 +710,7 @@ class _HomePageState extends State<HomePage>
         ),
         actions: [
           IconButton(
-            tooltip: 'اسم جهازي: $_deviceName',
+            tooltip: 'تغيير اسم الجهاز',
             onPressed: _renameDeviceDialog,
             icon: const Icon(Icons.phone_android),
           ),
@@ -553,7 +751,6 @@ class _HomePageState extends State<HomePage>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Radar Card
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -591,7 +788,7 @@ class _HomePageState extends State<HomePage>
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 165,
+                  height: 155,
                   child: AnimatedBuilder(
                     animation: _radarCtrl,
                     builder: (_, __) {
@@ -639,8 +836,6 @@ class _HomePageState extends State<HomePage>
           ),
         ),
         const SizedBox(height: 14),
-
-        // File Picker / Queue Card
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -671,7 +866,7 @@ class _HomePageState extends State<HomePage>
                   borderRadius: BorderRadius.circular(14),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        vertical: 24, horizontal: 16),
+                        vertical: 22, horizontal: 16),
                     decoration: BoxDecoration(
                       color: const Color(0xFF3B82F6).withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(14),
@@ -681,7 +876,7 @@ class _HomePageState extends State<HomePage>
                     ),
                     child: const Column(
                       children: [
-                        Text('📁', style: TextStyle(fontSize: 34)),
+                        Text('📁', style: TextStyle(fontSize: 32)),
                         SizedBox(height: 6),
                         Text(
                           'اضغط لاختيار صور، فيديوهات، مستندات أو APK',
@@ -743,13 +938,38 @@ class _HomePageState extends State<HomePage>
                 ),
                 if (_isSending) ...[
                   const SizedBox(height: 14),
-                  Text(_sendStatus,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _sendStatus,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '${(_sendProgress * 100).round()}%',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF06B6D4),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   LinearProgressIndicator(
                     value: _sendProgress > 0 ? _sendProgress : null,
                     borderRadius: BorderRadius.circular(8),
                     minHeight: 8,
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_sendSpeed, style: const TextStyle(fontSize: 12)),
+                      Text(_sendEta, style: const TextStyle(fontSize: 12)),
+                    ],
                   ),
                 ],
               ],
@@ -761,68 +981,98 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildAppsTab() {
+    final filtered = _appQuery.isEmpty
+        ? _apps
+        : _apps
+            .where((a) =>
+                a.name.toLowerCase().contains(_appQuery.toLowerCase()) ||
+                a.packageName.toLowerCase().contains(_appQuery.toLowerCase()))
+            .toList();
+
     if (_loadingApps) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_apps.isEmpty) {
-      return Center(
-        child: FilledButton.icon(
-          onPressed: _loadInstalledApps,
-          icon: const Icon(Icons.refresh),
-          label: const Text('تحديث قائمة التطبيقات'),
-        ),
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _loadInstalledApps,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(14),
-        itemCount: _apps.length,
-        itemBuilder: (context, i) {
-          final app = _apps[i];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              leading: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.android_rounded,
-                    color: Color(0xFF10B981)),
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+          child: TextField(
+            onChanged: (v) => setState(() => _appQuery = v.trim()),
+            decoration: InputDecoration(
+              hintText: 'ابحث عن تطبيق بالاسم...',
+              prefixIcon: const Icon(Icons.search),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-              title: Text(app.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('${app.packageName} • ${app.sizeLabel}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: FilledButton(
-                onPressed: () {
-                  setState(() {
-                    _queue.add(QueuedFile(
-                      name: '${app.name}.apk',
-                      path: app.apkPath,
-                      sizeBytes: app.sizeBytes,
-                    ));
-                    _tabIndex = 0;
-                  });
-                  _showToast('تمت إضافة ${app.name} لقائمة الإرسال');
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF3B82F6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              isDense: true,
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: FilledButton.icon(
+                    onPressed: _loadInstalledApps,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('تحديث قائمة التطبيقات'),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadInstalledApps,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(14),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, i) {
+                      final app = filtered[i];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 6),
+                          leading: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981)
+                                  .withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.android_rounded,
+                                color: Color(0xFF10B981)),
+                          ),
+                          title: Text(app.name,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('${app.packageName} • ${app.sizeLabel}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: FilledButton(
+                            onPressed: () {
+                              setState(() {
+                                _queue.add(QueuedFile(
+                                  name: '${app.name}.apk',
+                                  path: app.apkPath,
+                                  sizeBytes: app.sizeBytes,
+                                ));
+                                _tabIndex = 0;
+                              });
+                              _showToast('تمت إضافة ${app.name} لقائمة الإرسال');
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF3B82F6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text('إرسال'),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
-                child: const Text('إرسال'),
-              ),
-            ),
-          );
-        },
-      ),
+        ),
+      ],
     );
   }
 
@@ -847,11 +1097,41 @@ class _HomePageState extends State<HomePage>
                 const SizedBox(height: 8),
                 Text(
                   _serverRunning
-                      ? 'أنت مرئي الآن على الشبكة (منفذ 8080)'
+                      ? 'أنت مرئي الآن على الشبكة'
                       : 'وضع الاستقبال متوقف',
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w800),
                   textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: _localIp));
+                    _showToast('تم نسخ عنوان جهازك: $_localIp');
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF3B82F6).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.copy, size: 16, color: Color(0xFF3B82F6)),
+                        const SizedBox(width: 8),
+                        Text(
+                          _localIp,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF3B82F6),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Container(
@@ -889,8 +1169,9 @@ class _HomePageState extends State<HomePage>
                         icon: Icon(_serverRunning
                             ? Icons.stop_rounded
                             : Icons.play_arrow_rounded),
-                        label: Text(
-                            _serverRunning ? 'إيقاف الاستقبال' : 'تشغيل الاستقبال'),
+                        label: Text(_serverRunning
+                            ? 'إيقاف الاستقبال'
+                            : 'تشغيل الاستقبال'),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -919,7 +1200,10 @@ class _HomePageState extends State<HomePage>
                   subtitle:
                       const Text('قبول الملفات من الأجهزة الموثوقة بدون تأكيد'),
                   value: _autoAccept,
-                  onChanged: (v) => setState(() => _autoAccept = v),
+                  onChanged: (v) async {
+                    setState(() => _autoAccept = v);
+                    await _saveSettings();
+                  },
                 ),
                 const Divider(),
                 SwitchListTile(
@@ -929,11 +1213,12 @@ class _HomePageState extends State<HomePage>
                   subtitle:
                       const Text('منع أي جهاز من الإرسال بدون كلمة السر'),
                   value: _privateRoom,
-                  onChanged: (v) {
+                  onChanged: (v) async {
                     setState(() {
                       _privateRoom = v;
                       if (!v) _roomPassword = '';
                     });
+                    await _saveSettings();
                   },
                 ),
                 if (_privateRoom) ...[
@@ -954,13 +1239,14 @@ class _HomePageState extends State<HomePage>
                       ),
                       const SizedBox(width: 8),
                       FilledButton(
-                        onPressed: () {
+                        onPressed: () async {
                           final pwd = _passwordController.text.trim();
                           if (pwd.isEmpty) {
                             _showToast('اكتب كلمة سر الأول!', isError: true);
                             return;
                           }
                           setState(() => _roomPassword = pwd);
+                          await _saveSettings();
                           _showToast('🔒 تم تأمين الغرفة بكلمة سر');
                         },
                         child: const Text('حفظ'),
@@ -991,7 +1277,10 @@ class _HomePageState extends State<HomePage>
               ),
               if (_history.isNotEmpty)
                 TextButton.icon(
-                  onPressed: () => setState(() => _history.clear()),
+                  onPressed: () async {
+                    setState(() => _history.clear());
+                    await _saveSettings();
+                  },
                   icon: const Icon(Icons.delete_outline,
                       color: Color(0xFFEF4444)),
                   label: const Text('مسح السجل',
