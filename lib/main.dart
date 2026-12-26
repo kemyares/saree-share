@@ -328,6 +328,38 @@ class _HomePageState extends State<HomePage>
   }
 
   bool _isScanning = false;
+  bool _cancelSend = false;
+  bool _hotspotActive = false;
+  String _hotspotSsid = '';
+  String _hotspotPassword = '';
+
+  Future<void> _toggleHotspot() async {
+    try {
+      if (_hotspotActive) {
+        await _apkChannel.invokeMethod('stopHotspot');
+        if (mounted) {
+          setState(() {
+            _hotspotActive = false;
+            _hotspotSsid = '';
+            _hotspotPassword = '';
+          });
+        }
+        _showToast('تم إيقاف الشبكة المباشرة');
+        return;
+      }
+      final res = await _apkChannel.invokeMethod('startHotspot');
+      if (res is Map && mounted) {
+        setState(() {
+          _hotspotActive = true;
+          _hotspotSsid = res['ssid']?.toString() ?? '';
+          _hotspotPassword = res['password']?.toString() ?? '';
+        });
+        _showToast('تم إنشاء شبكة مباشرة: $_hotspotSsid');
+      }
+    } on PlatformException catch (e) {
+      _showToast('تعذّر تشغيل الهوتسبوت: ${e.message}', isError: true);
+    }
+  }
 
   Future<void> _scanLocalSubnet() async {
     if (_isScanning) return;
@@ -600,6 +632,11 @@ class _HomePageState extends State<HomePage>
       final sw = Stopwatch()..start();
 
       await for (final chunk in file.openRead()) {
+        if (_cancelSend) {
+          client.close(force: true);
+          _showToast('تم إلغاء الإرسال');
+          return false;
+        }
         req.add(chunk);
         sentBytes += chunk.length;
         final elapsedSec = max(sw.elapsedMilliseconds / 1000.0, 0.05);
@@ -1470,6 +1507,54 @@ button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
                       label: const Text('كود جديد'),
                     ),
                   ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  '📡 إنشاء شبكة مباشرة (بدون راوتر)',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'لو الجهازين مش على نفس الواي فاي، افتح نقطة اتصال مؤقتة وخلي الجهاز التاني يتصل بيها',
+                  style: TextStyle(fontSize: 12),
+                ),
+                if (_hotspotActive) ...[
+                  const SizedBox(height: 10),
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.wifi, color: Color(0xFF10B981)),
+                    title: Text('اسم الشبكة: $_hotspotSsid',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text('كلمة السر: $_hotspotPassword'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.copy),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: _hotspotPassword));
+                        _showToast('تم نسخ كلمة سر الشبكة');
+                      },
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                FilledButton.tonalIcon(
+                  onPressed: _toggleHotspot,
+                  icon: Icon(_hotspotActive
+                      ? Icons.wifi_tethering_off
+                      : Icons.wifi_tethering),
+                  label: Text(_hotspotActive
+                      ? 'إيقاف الشبكة المباشرة'
+                      : 'إنشاء شبكة مباشرة'),
                 ),
               ],
             ),
