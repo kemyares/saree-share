@@ -832,6 +832,13 @@ class _HomePageState extends State<HomePage>
             onPressed: _renameDeviceDialog,
             icon: const Icon(Icons.phone_android),
           ),
+          TextButton(
+            onPressed: widget.onToggleLocale,
+            child: Text(
+              widget.isArabic ? 'EN' : 'ع',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
           IconButton(
             tooltip: 'تبديل الوضع الفاتح / الداكن',
             onPressed: widget.onToggleTheme,
@@ -939,6 +946,31 @@ class _HomePageState extends State<HomePage>
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (_discoveredDevices.isNotEmpty) ...[
+                  const Text(
+                    'أجهزة قريبة على نفس الشبكة:',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _discoveredDevices.values.map((d) {
+                      final url = d['url'] ?? '';
+                      final name = d['name'] ?? 'جهاز';
+                      final selected = _targetIpController.text.trim() == url;
+                      return ChoiceChip(
+                        label: Text('📱 $name'),
+                        selected: selected,
+                        onSelected: (_) {
+                          setState(() => _targetIpController.text = url);
+                          _showToast('تم اختيار $name');
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: _targetIpController,
                   decoration: InputDecoration(
