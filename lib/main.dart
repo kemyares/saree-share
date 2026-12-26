@@ -1026,6 +1026,64 @@ class _HomePageState extends State<HomePage>
           if (mounted) {
             _showReceivedTextDialog(sender, body);
           }
+        } else if (req.method == 'GET' && req.uri.path == '/files') {
+          if (_privateRoom &&
+              _roomPassword.isNotEmpty &&
+              req.headers.value('x-room-password') != _roomPassword &&
+              req.uri.queryParameters['pwd'] != _roomPassword) {
+            req.response
+              ..statusCode = HttpStatus.unauthorized
+              ..write('Invalid room password')
+              ..close();
+            return;
+          }
+          final dir = await _resolveDownloadDirectory();
+          final files = <Map<String, dynamic>>[];
+          if (await dir.exists()) {
+            await for (final entity in dir.list()) {
+              if (entity is File) {
+                final name = entity.uri.pathSegments.last;
+                final len = await entity.length();
+                files.add({'name': name, 'size': len});
+              }
+            }
+          }
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode({'files': files}));
+          await req.response.close();
+        } else if (req.method == 'GET' && req.uri.path == '/download') {
+          if (_privateRoom &&
+              _roomPassword.isNotEmpty &&
+              req.headers.value('x-room-password') != _roomPassword &&
+              req.uri.queryParameters['pwd'] != _roomPassword) {
+            req.response
+              ..statusCode = HttpStatus.unauthorized
+              ..write('Invalid room password')
+              ..close();
+            return;
+          }
+          final rawName = req.uri.queryParameters['name'] ?? '';
+          final safeName = rawName
+              .replaceAll(RegExp(r'[/\\]'), '_')
+              .replaceAll('..', '_')
+              .trim();
+          final dir = await _resolveDownloadDirectory();
+          final file = File('${dir.path}/$safeName');
+          if (safeName.isEmpty || !await file.exists()) {
+            req.response
+              ..statusCode = HttpStatus.notFound
+              ..write('File not found')
+              ..close();
+            return;
+          }
+          req.response.headers.contentType = ContentType.binary;
+          req.response.headers.set(
+            'Content-Disposition',
+            'attachment; filename="${Uri.encodeComponent(safeName)}"',
+          );
+          req.response.contentLength = await file.length();
+          await req.response.addStream(file.openRead());
+          await req.response.close();
         } else if (req.method == 'GET' && req.uri.path == '/info') {
           req.response.headers.contentType = ContentType.json;
           req.response.write(jsonEncode({
@@ -1037,21 +1095,86 @@ class _HomePageState extends State<HomePage>
           }));
           await req.response.close();
         } else {
+          final safeTitle = const HtmlEscape().convert(_deviceName);
           req.response.headers.contentType = ContentType.html;
           req.response.write('''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>سريع | إرسال ملف</title>
-<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#f1f5f9;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
-.card{background:#16203a;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:24px;max-width:380px;width:100%;text-align:center}
-input,button{width:100%;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;font-size:15px}
-input{background:#0b1020;color:#fff;border:1px solid rgba(255,255,255,.15)}
-button{background:#3b82f6;color:#fff;border:none;font-weight:700;cursor:pointer}
-#st{margin-top:12px;font-size:13px;color:#93c5fd}</style></head>
-<body><div class="card"><h2>⚡ سريع | إرسال إلى $_deviceName</h2>
-<input type="file" id="f" multiple>
-<input type="password" id="p" placeholder="كلمة سر الغرفة (إن وجدت)">
-<button onclick="send()">إرسال الآن</button><div id="st"></div></div>
-<script>async function send(){const files=document.getElementById('f').files;const pwd=document.getElementById('p').value;const st=document.getElementById('st');if(!files.length){st.textContent='اختر ملفاً أولاً';return;}for(const f of files){st.textContent='جاري إرسال '+f.name+'...';const h={'x-file-name':encodeURIComponent(f.name),'x-sender-name':encodeURIComponent('متصفح الويب'),'x-file-size':String(f.size)};if(pwd)h['x-room-password']=pwd;const r=await fetch('/upload',{method:'POST',headers:h,body:f});st.textContent=r.ok?'✅ تم إرسال '+f.name:'❌ خطأ ('+r.status+')';}}</script></body></html>''');
+<title>سريع | $safeTitle</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;background:linear-gradient(135deg,#070a14,#0f172a,#162447);color:#f1f5f9;margin:0;padding:16px;min-height:100vh}
+.wrap{max-width:520px;margin:0 auto}
+.card{background:rgba(22,32,58,.92);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:18px;margin-bottom:14px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:#94a3b8;font-size:12.5px;margin:0 0 12px}
+.drop{border:2px dashed rgba(59,130,246,.55);border-radius:14px;padding:22px;text-align:center;background:rgba(59,130,246,.08);cursor:pointer}
+input[type=password],textarea{width:100%;margin-top:10px;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#0b1020;color:#fff;font-family:inherit;font-size:14px}
+button{width:100%;margin-top:10px;padding:11px;border-radius:12px;border:none;background:linear-gradient(135deg,#3b82f6,#06b6d4);color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+button.sec{background:#1e293b;border:1px solid rgba(255,255,255,.12)}
+.bar{height:8px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden;margin-top:10px;display:none}
+.fill{height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#10b981);transition:width .15s}
+.st{margin-top:8px;font-size:12.5px;color:#93c5fd}
+.fi{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;background:#0b1020;border:1px solid rgba(255,255,255,.08);border-radius:12px;margin-top:8px}
+.fi a{color:#38bdf8;text-decoration:none;font-weight:700;font-size:12.5px;white-space:nowrap}
+.fn{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style></head>
+<body><div class="wrap">
+<div class="card"><h1>⚡ سريع | $safeTitle</h1><p class="sub">مشاركة الملفات والنصوص مباشرة عبر المتصفح بدون تثبيت التطبيق</p>
+<input type="password" id="pwd" placeholder="كلمة سر الغرفة (اتركها فارغة إن لم توجد)"></div>
+<div class="card"><h3>📤 إرسال ملفات إلى الهاتف</h3>
+<div class="drop" onclick="document.getElementById('f').click()" ondragover="event.preventDefault()" ondrop="event.preventDefault();uploadFiles(event.dataTransfer.files)">اضغط أو اسحب الملفات هنا</div>
+<input type="file" id="f" multiple hidden onchange="uploadFiles(this.files)">
+<div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+<div class="st" id="st"></div></div>
+<div class="card"><h3>📝 إرسال نص أو رابط</h3>
+<textarea id="txt" rows="3" placeholder="اكتب رسالة أو الصق رابطاً..."></textarea>
+<button onclick="sendText()">إرسال النص</button>
+<div class="st" id="tst"></div></div>
+<div class="card"><h3>📥 ملفات مجلد SareeShare</h3>
+<button class="sec" onclick="loadFiles()">🔄 تحديث قائمة الملفات</button>
+<div id="flist"></div></div>
+</div>
+<script>
+const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB';
+async function uploadFiles(files){
+ if(!files||!files.length)return;
+ const pwd=document.getElementById('pwd').value;
+ const st=document.getElementById('st'),bar=document.getElementById('bar'),fill=document.getElementById('fill');
+ bar.style.display='block';
+ for(const f of files){
+  await new Promise(res=>{
+   const xhr=new XMLHttpRequest();
+   xhr.open('POST','/upload');
+   xhr.setRequestHeader('x-file-name',encodeURIComponent(f.name));
+   xhr.setRequestHeader('x-sender-name',encodeURIComponent('متصفح الويب'));
+   xhr.setRequestHeader('x-file-size',String(f.size));
+   if(pwd)xhr.setRequestHeader('x-room-password',pwd);
+   xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);fill.style.width=p+'%';st.textContent='جاري إرسال '+f.name+' ('+p+'%)';}};
+   xhr.onload=()=>{st.textContent=xhr.status===200?'✅ تم إرسال '+f.name:'❌ خطأ ('+xhr.status+')';res();};
+   xhr.onerror=()=>{st.textContent='❌ فشل الاتصال';res();};
+   xhr.send(f);
+  });
+ }
+ loadFiles();
+}
+async function sendText(){
+ const txt=document.getElementById('txt').value.trim(),pwd=document.getElementById('pwd').value,tst=document.getElementById('tst');
+ if(!txt){tst.textContent='اكتب نصاً أولاً';return;}
+ const h={'content-type':'text/plain; charset=utf-8','x-sender-name':encodeURIComponent('متصفح الويب')};
+ if(pwd)h['x-room-password']=pwd;
+ const r=await fetch('/text',{method:'POST',headers:h,body:txt});
+ tst.textContent=r.ok?'✅ تم إرسال النص بنجاح':'❌ خطأ ('+r.status+')';
+ if(r.ok)document.getElementById('txt').value='';
+}
+async function loadFiles(){
+ const pwd=document.getElementById('pwd').value,el=document.getElementById('flist');
+ const q=pwd?'?pwd='+encodeURIComponent(pwd):'';
+ const r=await fetch('/files'+q);
+ if(!r.ok){el.innerHTML='<div class="st">❌ أدخل كلمة سر الغرفة الصحيحة ('+r.status+')</div>';return;}
+ const data=await r.json();
+ if(!data.files.length){el.innerHTML='<div class="st">لا توجد ملفات في المجلد بعد</div>';return;}
+ el.innerHTML=data.files.map(f=>'<div class="fi"><div class="fn">'+f.name+' <span style="color:#94a3b8">('+fmt(f.size)+')</span></div><a href="/download?name='+encodeURIComponent(f.name)+(pwd?'&pwd='+encodeURIComponent(pwd):'')+'">⬇ تحميل</a></div>').join('');
+}
+loadFiles();
+</script></body></html>''');
           await req.response.close();
         }
         } catch (e) {
