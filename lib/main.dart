@@ -666,7 +666,10 @@ class _HomePageState extends State<HomePage>
 
           final rawName = req.headers.value('x-file-name') ??
               'file_${DateTime.now().millisecondsSinceEpoch}';
-          final fileName = Uri.decodeComponent(rawName);
+          final fileName = Uri.decodeComponent(rawName)
+              .replaceAll(RegExp(r'[/\\]'), '_')
+              .replaceAll('..', '_')
+              .trim();
           final sender = Uri.decodeComponent(
               req.headers.value('x-sender-name') ?? 'جهاز قريب');
           final declaredSize =
