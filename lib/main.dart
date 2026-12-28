@@ -127,29 +127,29 @@ class _SareeAppState extends State<SareeApp> {
           brightness: Brightness.light,
         ),
         cardTheme: CardThemeData(
-          color: Colors.white,
+          color: Colors.white.withValues(alpha: 0.78),
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.black.withValues(alpha: 0.08)),
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.65), width: 1.2),
           ),
         ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B1020),
+        scaffoldBackgroundColor: const Color(0xFF070B18),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF3B82F6),
           brightness: Brightness.dark,
-          surface: const Color(0xFF16203A),
+          surface: const Color(0xFF131D36),
         ),
         cardTheme: CardThemeData(
-          color: const Color(0xFF16203A),
+          color: const Color(0xFF16223F).withValues(alpha: 0.68),
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.14), width: 1.1),
           ),
         ),
       ),
@@ -1448,21 +1448,98 @@ loadFiles();
         ),
         actions: [
           IconButton(
-            tooltip: _t('فحص التحديثات', 'Check for updates'),
-            onPressed: _checkForUpdates,
-            icon: const Icon(Icons.system_update_rounded),
-          ),
-          IconButton(
-            tooltip: _t('تغيير اسم الجهاز', 'Rename device'),
-            onPressed: _renameDeviceDialog,
-            icon: const Icon(Icons.phone_android),
-          ),
-          TextButton(
-            onPressed: widget.onToggleLocale,
-            child: Text(
-              widget.isArabic ? 'EN' : 'ع',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
+            tooltip: _t('الإعدادات', 'Settings'),
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                showDragHandle: true,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                builder: (ctx) => SafeArea(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                    children: [
+                      Text(
+                        _t('إعدادات سريع | Saree', 'Saree Settings'),
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      ListTile(
+                        leading: const Icon(Icons.phone_android),
+                        title: Text(_t('اسم الجهاز', 'Device Name')),
+                        subtitle: Text(_deviceName),
+                        trailing: const Icon(Icons.edit_rounded),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _renameDeviceDialog();
+                        },
+                      ),
+                      ListTile(
+                        leading: Icon(widget.isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded),
+                        title: Text(_t('المظهر', 'Theme')),
+                        subtitle: Text(widget.isDark
+                            ? _t('الوضع الداكن (Glass)', 'Dark Glass')
+                            : _t('الوضع الفاتح (Glass)', 'Light Glass')),
+                        onTap: () {
+                          widget.onToggleTheme();
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.language_rounded),
+                        title: Text(_t('اللغة', 'Language')),
+                        subtitle: Text(widget.isArabic ? 'العربية' : 'English'),
+                        onTap: () {
+                          widget.onToggleLocale();
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.radar_rounded),
+                        title: Text(_t('فحص الشبكة الآن', 'Scan Network Now')),
+                        subtitle: Text(_t(
+                            'البحث عن الأجهزة القريبة على الواي فاي',
+                            'Discover nearby devices on Wi-Fi')),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _scanLocalSubnet();
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.system_update_rounded),
+                        title: Text(_t('فحص التحديثات', 'Check for Updates')),
+                        subtitle: const Text('GitHub Releases'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _checkForUpdates();
+                        },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.delete_outline,
+                            color: Color(0xFFEF4444)),
+                        title: Text(
+                          _t('مسح سجل النقل', 'Clear Transfer History'),
+                          style: const TextStyle(color: Color(0xFFEF4444)),
+                        ),
+                        onTap: () async {
+                          setState(() => _history.clear());
+                          await _saveSettings();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _showToast(_t('تم مسح السجل', 'History cleared'));
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.settings_rounded),
           ),
           IconButton(
             tooltip: _t('تبديل الوضع الفاتح / الداكن', 'Toggle theme'),
