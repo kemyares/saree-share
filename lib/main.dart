@@ -267,6 +267,58 @@ class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   static const _apkChannel = MethodChannel('com.saree.share/apk');
 
+  String _t(String ar, String en) => widget.isArabic ? ar : en;
+
+  Future<void> _checkForUpdates() async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final req = await client.getUrl(Uri.parse(
+          'https://api.github.com/repos/kemyares/saree-share/releases/latest'));
+      req.headers.set('User-Agent', 'saree-share-app');
+      final resp = await req.close().timeout(const Duration(seconds: 8));
+      if (resp.statusCode != 200) {
+        _showToast(_t('تعذّر التحقق من التحديثات', 'Could not check for updates'),
+            isError: true);
+        return;
+      }
+      final body = await resp.transform(utf8.decoder).join();
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      final title = data['name']?.toString() ?? 'Latest Release';
+      final htmlUrl = data['html_url']?.toString() ??
+          'https://github.com/kemyares/saree-share/releases';
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(_t('تحديثات سريع', 'Saree Updates')),
+          content: Text(
+              '${_t('أحدث نسخة متاحة على GitHub:', 'Latest release on GitHub:')}\n\n$title\n\n$htmlUrl'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(_t('إغلاق', 'Close')),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: htmlUrl));
+                Navigator.pop(ctx);
+                _showToast(_t('تم نسخ رابط التحميل', 'Download link copied'));
+              },
+              icon: const Icon(Icons.copy, size: 18),
+              label: Text(_t('نسخ الرابط', 'Copy Link')),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      _showToast(_t('لا يوجد اتصال بالإنترنت', 'No internet connection'),
+          isError: true);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   int _tabIndex = 0;
   String _deviceName = 'جهازي';
   String _roomCode = '482-915';
@@ -1396,7 +1448,12 @@ loadFiles();
         ),
         actions: [
           IconButton(
-            tooltip: 'تغيير اسم الجهاز',
+            tooltip: _t('فحص التحديثات', 'Check for updates'),
+            onPressed: _checkForUpdates,
+            icon: const Icon(Icons.system_update_rounded),
+          ),
+          IconButton(
+            tooltip: _t('تغيير اسم الجهاز', 'Rename device'),
             onPressed: _renameDeviceDialog,
             icon: const Icon(Icons.phone_android),
           ),
@@ -1408,7 +1465,7 @@ loadFiles();
             ),
           ),
           IconButton(
-            tooltip: 'تبديل الوضع الفاتح / الداكن',
+            tooltip: _t('تبديل الوضع الفاتح / الداكن', 'Toggle theme'),
             onPressed: widget.onToggleTheme,
             icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode),
           ),
@@ -1418,22 +1475,22 @@ loadFiles();
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.upload_rounded),
-            label: 'إرسال',
+            icon: const Icon(Icons.upload_rounded),
+            label: _t('إرسال', 'Send'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.android_rounded),
-            label: 'التطبيقات',
+            icon: const Icon(Icons.android_rounded),
+            label: _t('التطبيقات', 'Apps'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.download_rounded),
-            label: 'استقبال',
+            icon: const Icon(Icons.download_rounded),
+            label: _t('استقبال', 'Receive'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.history_rounded),
-            label: 'السجل',
+            icon: const Icon(Icons.history_rounded),
+            label: _t('السجل', 'History'),
           ),
         ],
       ),
