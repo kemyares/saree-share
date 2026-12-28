@@ -1643,6 +1643,80 @@ loadFiles();
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.photo_rounded, size: 16),
+                      label: Text(_t('صور', 'Photos')),
+                      onPressed: () async {
+                        final res = await FilePicker.platform.pickFiles(
+                          type: FileType.image,
+                          allowMultiple: true,
+                        );
+                        if (res == null) return;
+                        setState(() {
+                          for (final f in res.files) {
+                            if (f.path != null) {
+                              _queue.add(QueuedFile(
+                                  name: f.name, path: f.path!, sizeBytes: f.size));
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.videocam_rounded, size: 16),
+                      label: Text(_t('فيديوهات', 'Videos')),
+                      onPressed: () async {
+                        final res = await FilePicker.platform.pickFiles(
+                          type: FileType.video,
+                          allowMultiple: true,
+                        );
+                        if (res == null) return;
+                        setState(() {
+                          for (final f in res.files) {
+                            if (f.path != null) {
+                              _queue.add(QueuedFile(
+                                  name: f.name, path: f.path!, sizeBytes: f.size));
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.music_note_rounded, size: 16),
+                      label: Text(_t('صوتيات', 'Audio')),
+                      onPressed: () async {
+                        final res = await FilePicker.platform.pickFiles(
+                          type: FileType.audio,
+                          allowMultiple: true,
+                        );
+                        if (res == null) return;
+                        setState(() {
+                          for (final f in res.files) {
+                            if (f.path != null) {
+                              _queue.add(QueuedFile(
+                                  name: f.name, path: f.path!, sizeBytes: f.size));
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.android_rounded, size: 16),
+                      label: Text(_t('تطبيقات', 'Apps')),
+                      onPressed: () => setState(() => _tabIndex = 1),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.insert_drive_file_rounded, size: 16),
+                      label: Text(_t('ملفات', 'Files')),
+                      onPressed: _pickFiles,
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 InkWell(
                   onTap: _pickFiles,
