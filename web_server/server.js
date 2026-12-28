@@ -5,7 +5,11 @@ const os = require('os');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
+const RELAY_DIR = path.join(os.tmpdir(), 'saree_relay');
+fs.mkdirSync(RELAY_DIR, { recursive: true });
+
 const clients = new Map(); // id -> { id, name, type, res }
+const pendingFiles = new Map(); // token -> { filePath, fileName, size, timer }
 
 function getLocalIp() {
   const nets = os.networkInterfaces();
@@ -17,6 +21,21 @@ function getLocalIp() {
     }
   }
   return 'localhost';
+}
+
+function sanitizeFileName(name) {
+  return String(name || 'file')
+    .replace(/[/\\]/g, '_')
+    .replace(/\.\./g, '_')
+    .trim() || 'file';
+}
+
+function cleanupToken(token) {
+  const entry = pendingFiles.get(token);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  pendingFiles.delete(token);
+  fs.unlink(entry.filePath, () => {});
 }
 
 function broadcastPeers() {
@@ -104,42 +123,70 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Direct file relay (streamed in-memory as base64 event for simplicity & zero deps)
+  // Streaming file relay (no RAM base64 cap — supports large files)
   if (req.method === 'POST' && url.pathname === '/send') {
     const to = req.headers['x-to'];
     const fromName = decodeURIComponent(req.headers['x-from-name'] || 'جهاز قريب');
-    const fileName = decodeURIComponent(req.headers['x-file-name'] || 'file');
+    const fileName = sanitizeFileName(decodeURIComponent(req.headers['x-file-name'] || 'file'));
     const target = clients.get(to);
     if (!target) {
       res.writeHead(404);
       res.end('Target not found');
       return;
     }
-    const chunks = [];
-    let size = 0;
-    const MAX_BYTES = 50 * 1024 * 1024; // 50 MB safety cap for browser relay
-    let aborted = false;
 
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > MAX_BYTES) {
-        aborted = true;
-        res.writeHead(413);
-        res.end('File too large (max 50MB for browser relay)');
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
+    const token = crypto.randomUUID();
+    const filePath = path.join(RELAY_DIR, token);
+    const ws = fs.createWriteStream(filePath);
+    let size = 0;
+
+    req.on('data', (chunk) => { size += chunk.length; });
+    req.on('error', () => {
+      ws.destroy();
+      fs.unlink(filePath, () => {});
     });
-    req.on('end', () => {
-      if (aborted) return;
-      const b64 = Buffer.concat(chunks).toString('base64');
-      target.res.write(
-        `event: file\ndata: ${JSON.stringify({ fromName, fileName, size, data: b64 })}\n\n`
-      );
+    ws.on('error', () => {
+      fs.unlink(filePath, () => {});
+      if (!res.headersSent) {
+        res.writeHead(500);
+        res.end('Write failed');
+      }
+    });
+
+    req.pipe(ws);
+    ws.on('finish', () => {
+      // Auto-expire unclaimed relay files after 15 minutes
+      const timer = setTimeout(() => cleanupToken(token), 15 * 60 * 1000);
+      pendingFiles.set(token, { filePath, fileName, size, timer });
+      try {
+        target.res.write(
+          `event: file\ndata: ${JSON.stringify({ fromName, fileName, size, downloadUrl: `/dl/${token}` })}\n\n`
+        );
+      } catch (_) {}
       res.writeHead(200);
       res.end('OK');
     });
+    return;
+  }
+
+  // Stream relayed file to receiver and clean up after download
+  if (req.method === 'GET' && url.pathname.startsWith('/dl/')) {
+    const token = url.pathname.slice(4);
+    const entry = pendingFiles.get(token);
+    if (!entry || !fs.existsSync(entry.filePath)) {
+      res.writeHead(404);
+      res.end('File expired or not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': entry.size,
+      'Content-Disposition': `attachment; filename="${encodeURIComponent(entry.fileName)}"`,
+    });
+    const rs = fs.createReadStream(entry.filePath);
+    rs.on('close', () => cleanupToken(token));
+    rs.on('error', () => cleanupToken(token));
+    rs.pipe(res);
     return;
   }
 

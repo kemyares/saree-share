@@ -226,13 +226,10 @@
     });
 
     es.addEventListener('file', (e) => {
-      const { fromName, fileName, data } = JSON.parse(e.data);
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      const blob = new Blob([bytes]);
-      const url = URL.createObjectURL(blob);
+      const { fromName, fileName, downloadUrl } = JSON.parse(e.data);
       const div = document.createElement('div');
       div.className = 'item';
-      div.innerHTML = `<div style="font-size:13px;"><strong>${fileName}</strong> <span style="color:#94a3b8;">من ${fromName}</span></div><a href="${url}" download="${fileName}">⬇ تحميل</a>`;
+      div.innerHTML = `<div style="font-size:13px;"><strong>${fileName}</strong> <span style="color:#94a3b8;">من ${fromName}</span></div><a href="${downloadUrl}" download="${fileName}">⬇ تحميل</a>`;
       if (inboxEl.querySelector('.sub')) inboxEl.innerHTML = '';
       inboxEl.prepend(div);
     });
